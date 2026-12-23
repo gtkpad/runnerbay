@@ -47,7 +47,7 @@ Antes de ligar ou reiniciar, a CLI consulta o GitHub e compara o nome e os IDs d
 
 Essa verificação cobre as partidas pela CLI. Serviços em execução e recuperações automáticas pelo sistema operacional podem receber jobs sem passar pelo RunnerBay. Suspenda os workflows e desative os runners antes de alterar a titularidade ou visibilidade.
 
-No Mac, o nome remoto dos novos modos é `runnerbay-SISTEMA-MODO-ID`. No host Linux, o nome inclui a arquitetura, conforme a [tabela de etiquetas](linux.md#etiquetas-e-nomes). Um inventário copiado de outro host é recusado porque os nomes divergem. Os registros em `container` e `native` usam `--no-default-labels` e uma etiqueta específica por sistema, modo e arquitetura. Uma etiqueta adicional bloqueia a reconciliação. Quem pode alterar workflows pode selecionar a etiqueta. Revise permissões, eventos e código de terceiros.
+No Mac, o nome remoto dos novos modos é `runnerbay-SISTEMA-MODO-ID`. No host Linux, o nome inclui a arquitetura, conforme a [tabela de etiquetas](linux.md#etiquetas-e-nomes). Um inventário copiado de outro sistema ou arquitetura é recusado porque os nomes divergem. Os registros em `container` e `native` usam `--no-default-labels` e uma etiqueta específica por sistema, modo e arquitetura. Uma etiqueta adicional bloqueia a reconciliação. Quem pode alterar workflows pode selecionar a etiqueta. Revise permissões, eventos e código de terceiros.
 
 ## Validação dos provedores
 

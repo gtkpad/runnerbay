@@ -6,7 +6,7 @@ case "$*" in
    if [ "${INCUS_ACCESS:-1}" = 0 ]; then echo 'Error: permission denied' >&2; exit 1; fi
    [ -e "$MOCK/power" ] || { echo '[]'; exit; }
    printf '[{"name":"%s","status":"%s","type":"%s","config":{"image.os":"%s","image.release":"noble"}}]\n' \
-     "${VM:-runnerbay-linux-22}" "$(cat "$MOCK/power")" "${VM_TYPE:-virtual-machine}" "${VM_OS:-Ubuntu}";;
+     "${VM:-runnerbay-linux-x64-22}" "$(cat "$MOCK/power")" "${VM_TYPE:-virtual-machine}" "${VM_OS:-Ubuntu}";;
  'launch '*) echo Running > "$MOCK/power";;
  'start '*) echo Running > "$MOCK/power";;
  'stop '*) echo Stopped > "$MOCK/power";;

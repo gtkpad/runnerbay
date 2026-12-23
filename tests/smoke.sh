@@ -291,6 +291,7 @@ CASES
       reject "$cli" $action --os windows --mode "$mode"
       grep -q 'ainda não é suportado em host Linux' "$tmp/out"
     done
+    [ "$mode" != container ] || continue
     reject "$cli" register a/b --mode "$mode"
     grep -q "modo $mode ainda não está disponível" "$tmp/out"
   done

@@ -142,15 +142,21 @@ Em todos os modos, o job alcança a internet e a rede local do host pela interfa
 
 ## Partida sob demanda
 
-Disponível só em host Linux e no modo `container`. Um serviço systemd do seu usuário liga o container quando há job na fila com a etiqueta dele.
+Disponível só em host Linux e no modo `container`. Um serviço systemd do seu usuário liga o container quando há job na fila com a etiqueta dele. A consulta ocorre a cada 15 segundos.
+
+O serviço exige a CLI em `~/.local/bin/runnerbay` e o login salvo por `gh auth login`. Ele não usa `GH_TOKEN` nem `GITHUB_TOKEN` da sua sessão.
 
 | Comando | Efeito |
 | --- | --- |
 | `runnerbay auto on` | Instala e ativa o serviço |
-| `runnerbay auto status` | Mostra o estado |
-| `runnerbay auto off` | Desativa o serviço |
+| `runnerbay auto status` | Mostra o estado e as últimas linhas do log |
+| `runnerbay auto off` | Desativa o serviço. Containers parados continuam parados |
 
-O serviço para o container após 10 minutos ocioso, **inclusive um container ligado manualmente**. Ele também religa cada container a cada 7 dias, porque o GitHub [remove o registro](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners) de um runner sem conexão por mais de 14 dias. Mantenha o linger ativo para o serviço funcionar sem sessão aberta.
+O serviço para o container após 10 minutos ocioso, **inclusive um container ligado manualmente**. Ele também religa cada container a cada 7 dias, porque o GitHub [remove o registro](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners) de um runner sem conexão por mais de 14 dias. Na primeira ativação, cada container parado liga uma vez. Mantenha o linger ativo para o serviço funcionar sem sessão aberta.
+
+Se uma consulta ou partida falhar, só aquele projeto espera 5 minutos. Um job atribuído na fração de segundo entre a última verificação e a parada pode falhar. Nesse caso, execute-o de novo.
+
+As consultas usam o [limite por hora](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) da sua conta no GitHub. Com o container parado e um run ativo no repositório, são até 720 por hora, mais 240 por run ativo adicional. Respostas sem mudança não contam.
 
 ## Recuperação após reiniciar o host
 

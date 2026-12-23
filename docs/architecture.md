@@ -7,6 +7,7 @@ O build valida `VERSION` e incorpora o valor exibido por `runnerbay --version`. 
 - `cli.sh` interpreta a sintaxe antiga e nova e separa consultas de comandos com efeitos.
 - `github.sh` resolve URLs, exige projeto privado ativo, lista runners com paginação e confere nome, etiqueta, ID, estado e ocupação. A CLI usa `gh`. Só o token temporário segue por stdin para o configurador. Cada serviço mantém as credenciais próprias do runner no ambiente de execução.
 - `inventory.sh` calcula identidades e grava um JSON por sistema, modo e ID em `~/.config/runnerbay`. Diretório 0700, entradas 0600, substituição por rename e exclusão mútua com `shlock` no Mac e `flock` no Linux. O bloqueio do `flock` termina com o processo e o arquivo `lock` permanece. O inventário contém projeto, IDs, máquina, sistema, modo e compartilhamento, sem tokens.
+- `auto.sh` mantém a partida sob demanda do modo `container` em host Linux. Usa os mesmos `start` e `stop` da CLI.
 - `runners.sh` coordena capacidade, registro, consulta e operações por máquina. `src/providers` encapsula OrbStack, Incus, Docker, launchd, systemd, Tart e UTM. Uma falha por projeto ou plataforma produz saída não zero e preserva sucessos anteriores.
 - `workflows.py` só roda com `--ajustar` após sucesso de todos os registros. Usa um subconjunto conservador de YAML, exige arquivo limpo igual ao HEAD, evita links e preserva comentários e quebras. Revise o diff.
 

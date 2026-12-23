@@ -55,9 +55,39 @@ jobs:
           bash tests/modes.sh
           bash tests/native.sh
 
+  validar-debian:
+    runs-on: [ubuntu-24.04]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Conferir artefatos e rodar as quatro suítes no Debian 13
+        env:
+          IMAGE: debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
+        run: |
+          # A CLI recusa root e o git recusa um diretório de outro dono, por isso a cópia pertence ao usuário ci.
+          docker run --rm -v "$PWD:/src:ro" "$IMAGE" bash -ec '
+            apt-get -q update
+            DEBIAN_FRONTEND=noninteractive apt-get -q install -y --no-install-recommends curl git jq python3 sudo systemd
+            useradd --create-home ci
+            cp -R /src /home/ci/src
+            chown -R ci: /home/ci/src
+            cd /home/ci/src
+            runuser ci -c "
+              set -e
+              bash build.sh
+              git diff --exit-code -- runnerbay.sh install.sh
+              bash tests/smoke.sh
+              bash tests/workflows.sh
+              bash tests/modes.sh
+              bash tests/native.sh
+            "
+          '
+
   publicar:
     if: github.event_name == 'workflow_dispatch'
-    needs: validar
+    needs: [validar, validar-debian]
     runs-on: [ubuntu-24.04]
     timeout-minutes: 10
     permissions:

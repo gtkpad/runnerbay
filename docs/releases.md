@@ -13,4 +13,4 @@ Se a publicação falhar, confira a execução e o estado da tag e da release. S
 
 Para voltar a uma versão anterior da CLI, instale o par de arquivos da release desejada, seguindo as instruções de compatibilidade no changelog.
 
-Pull requests para `main` e pushes nessa branch conferem os artefatos gerados e executam as quatro suítes no macOS do GitHub Actions. A publicação exige disparo manual. As suítes testam os provedores com comandos simulados, inclusive as leituras de memória e disco usadas para validar requisitos de capacidade.
+Pull requests para `main` e pushes nessa branch conferem os artefatos gerados e executam as quatro suítes no macOS e no Debian 13, em runners hospedados pelo GitHub. O Debian roda em um container com a imagem fixada por digest e um usuário comum, porque a CLI recusa root. A publicação depende dos dois e exige disparo manual. As suítes testam os provedores com comandos simulados, inclusive as leituras de memória e disco usadas para validar requisitos de capacidade.

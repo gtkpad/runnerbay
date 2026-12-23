@@ -8,7 +8,7 @@ case "$*" in
    printf '[{"name":"%s","status":"%s","type":"%s","config":{"image.os":"%s","image.release":"noble"}}]\n' \
      "${VM:-runnerbay-linux-x64-22}" "$(cat "$MOCK/power")" "${VM_TYPE:-virtual-machine}" "${VM_OS:-Ubuntu}";;
  'launch '*) echo Running > "$MOCK/power";;
- 'start '*) echo Running > "$MOCK/power";;
+ 'start '*) [ -z "${START_FAIL:-}" ] || exit 1; echo Running > "$MOCK/power";;
  'stop '*) echo Stopped > "$MOCK/power";;
  'config get '*' user.runnerbay-owner') echo "${OWNER:-repo-22}";;
  'profile show default') printf 'devices:\n  eth0:\n    network: incusbr-7\n    type: nic\n';;

@@ -82,5 +82,8 @@ Guia: https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld
 HELP
   if [ -n "$note" ]; then printf '%s\n' "${note//$'\n'/, }"; fi
 }
-incus_start() { incus start "$machine"; }
+incus_start() {
+  incus start "$machine" ||
+    fail "O Incus não ligou $machine. Se a criação foi interrompida há pouco, espere ela terminar em incus operation list e repita o comando."
+}
 incus_stop() { incus stop "$machine"; }

@@ -138,7 +138,11 @@ operate_machine() {
     power=stopped
   fi
   if [ "$action" != stop ]; then
-    if [ "$power" = stopped ]; then "$provider"_start; fi
+    if [ "$power" = stopped ]; then
+      # Sem o registro no GitHub, a VM ligaria e a parada seria recusada.
+      if [ "$mode:$shared" = vm:0 ]; then confirm_remote; fi
+      "$provider"_start
+    fi
     for entry in "$root"/*.json; do
       load "$entry"
       [ "$machine" = "$selected" ] || continue

@@ -256,6 +256,9 @@ grep -q 'Falha ao carregar' "$tmp/failed"
   (main register a/b --os linux --mode native)
   (main register a/b --os linux --mode native)
   [ -e "$tmp/enabled" ]
+  mv "$tmp/.config/runnerbay/linux-native-22.json" "$tmp/entry"
+  refuse 'Remova-o em Settings' main register a/b --os linux --mode native
+  mv "$tmp/entry" "$tmp/.config/runnerbay/linux-native-22.json"
   (main status linux --mode native) | grep 'máquina=running serviço=active'
   (main logs linux --mode native)
   BUSY=true refuse 'ocupado' main stop linux --mode native

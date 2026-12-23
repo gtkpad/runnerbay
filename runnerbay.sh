@@ -663,7 +663,11 @@ operate_machine() {
     power=stopped
   fi
   if [ "$action" != stop ]; then
-    if [ "$power" = stopped ]; then "$provider"_start; fi
+    if [ "$power" = stopped ]; then
+      # Sem o registro no GitHub, a VM ligaria e a parada seria recusada.
+      if [ "$mode:$shared" = vm:0 ]; then confirm_remote; fi
+      "$provider"_start
+    fi
     for entry in "$root"/*.json; do
       load "$entry"
       [ "$machine" = "$selected" ] || continue
@@ -1258,7 +1262,10 @@ Guia: https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld
 HELP
   if [ -n "$note" ]; then printf '%s\n' "${note//$'\n'/, }"; fi
 }
-incus_start() { incus start "$machine"; }
+incus_start() {
+  incus start "$machine" ||
+    fail "O Incus não ligou $machine. Se a criação foi interrompida há pouco, espere ela terminar em incus operation list e repita o comando."
+}
 incus_stop() { incus stop "$machine"; }
 windows_install() {
   if ! command -v utmctl >/dev/null; then need_brew; brew install --cask utm; fi
@@ -2100,7 +2107,8 @@ systemd_identity() {
 
 systemd_register() {
   if [ -z "$saved" ]; then
-    [ -z "$remote" ] && [ "$power" = stopped ] || fail 'Instalação nativa conflitante.'
+    [ -z "$remote" ] || fail "O runner $runner_name existe no GitHub, mas não no inventário. Remova-o em Settings → Actions → Runners e registre de novo."
+    [ "$power" = stopped ] || fail 'Instalação nativa conflitante.'
     release_for linux "$host_arch" tar.gz
     { printf '%s\n' "$repo" "$version" "${sha#sha256:}"; token; } | systemd_control configure
   fi

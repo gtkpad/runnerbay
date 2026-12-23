@@ -47,6 +47,38 @@ fi
 LINUX
 }
 
+# O job usa o Docker e pode deixar no workspace arquivos do root, que travam o checkout seguinte.
+linux_hook() {
+  guest bash -s -- "$user" <<'LINUX'
+set -euo pipefail
+if ! command -v visudo >/dev/null; then
+  apt-get -q update </dev/null
+  DEBIAN_FRONTEND=noninteractive apt-get -q install -y --no-install-recommends sudo </dev/null
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cat > "$tmp/workspace" <<'HOOK'
+#!/bin/bash
+set -eu
+if [ "$(id -u)" != 0 ]; then exec sudo -n "$0" "$GITHUB_REPOSITORY"; fi
+[[ "$SUDO_USER" =~ ^gha[0-9]+$ && "$1" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ ]] || exit 1
+name=${1#*/}
+[ "$name" != . ] && [ "$name" != .. ] || exit 1
+work=/home/$SUDO_USER/actions-runner/_work/$name/$name
+cd -P "$work"
+[ "$PWD" = "$work" ] || exit 1
+find . -xdev ! -user "$SUDO_USER" -exec chown -h "$SUDO_USER:" {} +
+find . -xdev -type d ! -perm -700 -exec chmod u+rwx {} +
+HOOK
+install -d -m 0755 /usr/local/lib/runnerbay
+install -m 0755 "$tmp/workspace" /usr/local/lib/runnerbay/.workspace
+mv -f /usr/local/lib/runnerbay/.workspace /usr/local/lib/runnerbay/workspace
+echo "$1 ALL=(root) NOPASSWD: /usr/local/lib/runnerbay/workspace" > "$tmp/rule"
+visudo -qcf "$tmp/rule"
+install -m 0440 "$tmp/rule" "/etc/sudoers.d/runnerbay-$1"
+LINUX
+}
+
 linux_register() {
   local state unit
   state=$(guest bash -s -- "$user" "$dir" <<'LINUX'
@@ -125,6 +157,7 @@ LINUX
   confirm_remote
   save
   if guest test -s "$dir/.service"; then linux_service; fi
+  linux_hook
   guest bash -s -- "$user" "$dir" <<'LINUX'
 set -euo pipefail
 cd "$2"
@@ -143,6 +176,7 @@ StartLimitIntervalSec=120
 StartLimitBurst=5
 
 [Service]
+Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/runnerbay/workspace
 Restart=always
 RestartSec=5
 KillMode=control-group

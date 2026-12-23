@@ -138,7 +138,7 @@ Use apenas repositórios privados com código revisado. Os três ambientes persi
 - **VM** — Tem kernel próprio e é o modo mais isolado. O job controla o Docker da VM e, por ele, a VM inteira. Compartilhe a VM só entre projetos de confiança.
 - **Native** — Usa o kernel, a rede e os arquivos legíveis do host. O serviço não vê `/home` e não eleva privilégios. Grava em `/var/lib/runnerbay/ID/data`, em um `/tmp` próprio e no `/dev/shm`, que é compartilhado com o host.
 
-Em todos os modos, o job alcança a internet e a rede local do host pela interface de saída. As regras de firewall acima não bloqueiam a rede local. No modo `native`, o job alcança também os serviços em `localhost`.
+Em todos os modos, o job alcança a internet e a rede local do host pela interface de saída. As regras de firewall acima não bloqueiam a rede local. Na VM, o job alcança também as portas que o próprio host abre na rede, como a do SSH. No modo `native`, alcança ainda os serviços em `localhost`.
 
 ## Partida sob demanda
 
@@ -170,16 +170,16 @@ Um runner parado com `runnerbay stop` continua parado, exceto com a [partida sob
 
 ## Registro removido pelo GitHub
 
-O GitHub remove um runner sem conexão por mais de 14 dias, e a CLI passa a informar `Registro órfão ou divergente`. O mesmo ocorre se o registro for interrompido antes de salvar o inventário. Confirme em Settings → Actions → Runners que o runner não existe mais. Depois, descarte a instalação local e registre de novo.
+O GitHub remove um runner sem conexão por mais de 14 dias, e a CLI passa a informar `Registro órfão ou divergente`. No modo `vm`, repita `runnerbay register dono/projeto --os linux --mode vm`. A VM é mantida.
 
-1. Tire a entrada do projeto de `~/.config/runnerbay`, se existir: `linux-container-ID.json`, `linux-ID.json` ou `linux-native-ID.json`.
-2. Remova o que o modo criou. Em `container` e `vm`, os caches do projeto são perdidos.
+Nos outros modos, descarte a instalação local e registre de novo. O mesmo procedimento vale para um registro interrompido antes de salvar o inventário. Nesse caso, remova antes o runner em Settings → Actions → Runners, se ele aparecer lá.
+
+1. Tire a entrada do projeto de `~/.config/runnerbay`, se existir: `linux-container-ID.json` ou `linux-native-ID.json`.
+2. Remova o que o modo criou. Em `container`, os caches do projeto são perdidos.
 
    ```bash
    # container
    docker rm -f runnerbay-linux-container-x64-ID
-   # vm, somente se não for compartilhada
-   incus delete --force runnerbay-linux-x64-ID
    # native
    sudo systemctl disable --now runnerbay-ID.service
    sudo rm -r /var/lib/runnerbay/ID/data/runner

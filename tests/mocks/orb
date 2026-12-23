@@ -1,5 +1,6 @@
 #!/bin/bash
 echo "$*" >> "$MOCK/calls"
+if [ "${HOST_OS:-}" = Linux ]; then touch "$MOCK/orb-no-linux"; exit 1; fi
 case "$*" in
  'list -f json')
    [ ! -e "$MOCK/error" ] || exit 1

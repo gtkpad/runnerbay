@@ -291,9 +291,6 @@ CASES
       reject "$cli" $action --os windows --mode "$mode"
       grep -q 'ainda não é suportado em host Linux' "$tmp/out"
     done
-    [ "$mode" = vm ] || continue
-    reject "$cli" register a/b --mode "$mode"
-    grep -q "modo $mode ainda não está disponível" "$tmp/out"
   done
   reject "$cli" register a/b --os linux,macos
   reject "$cli" stop macos
@@ -304,7 +301,15 @@ CASES
   "$cli" doctor > "$HOME/doctor"
   grep -q '^linux: capacidade suficiente$' "$HOME/doctor"
   if grep -Eq '^(macos|windows): |ISO|Apple' "$HOME/doctor"; then exit 1; fi
-  [ "$(cat "$HOME/calls")" = 'api user --jq .login' ]
+  grep -Fxq '/dev/kvm disponível' "$HOME/doctor"
+  grep -Fxq 'Client version: 6.0.4' "$HOME/doctor"
+  grep -Fxq 'Acesso ao Incus confirmado' "$HOME/doctor"
+  grep -Fxq '  sudo ufw route allow in on incusbr-7 from 10.7.0.0/24' "$HOME/doctor"
+  if grep -E ' (launch|start|exec) ' "$HOME/calls"; then exit 1; fi
+  NO_KVM=1 INCUS_ACCESS=0 "$cli" doctor > "$HOME/doctor" 2>&1
+  grep -q 'KVM indisponível' "$HOME/doctor"
+  grep -q 'Sem acesso ao Incus' "$HOME/doctor"
+  grep -q '^linux: capacidade suficiente$' "$HOME/doctor"
   MEMORY_KB=4194303 "$cli" doctor 2>&1 | grep 'RAM mínima: 4 GiB'
   SPACE=2 "$cli" doctor 2>&1 | grep 'Requer 8 GiB livres'
   SMALL_PATH=${TMPDIR:-/tmp} "$cli" doctor | grep 'linux: capacidade suficiente'
@@ -352,14 +357,84 @@ CASES
   cp "$tmp/previous/linux-22.json" "$inventory/"
   reject "$cli" status
   grep -q 'Inventário inconsistente' "$tmp/out"
-  jq '.machine="runnerbay-linux-22"' "$tmp/previous/linux-22.json" > "$inventory/linux-22.json"
-  reject "$cli" start linux
-  grep -q 'ainda não está disponível' "$tmp/out"
   rm "$inventory/linux-22.json"
   cp "$tmp/previous/macos-22.json" "$inventory/"
   reject "$cli" status
   grep -q 'exige um Mac' "$tmp/out"
   [ ! -s "$HOME/calls" ]
+
+  export NAME=runnerbay-linux-22 LABEL=runnerbay-linux-x64
+  rm "$inventory/macos-22.json"
+  touch "$HOME/removed"
+  NO_KVM=1 reject "$cli" register a/b
+  grep -q 'KVM indisponível' "$tmp/out"
+  INCUS_ACCESS=0 reject "$cli" register a/b
+  grep -Fq 'sudo usermod -aG incus "$USER"' "$tmp/out"
+  if (source src/cli.sh; source src/providers/incus.sh; PATH=''; incus_check) 2>"$tmp/out"; then exit 1; fi
+  grep -Fq 'sudo apt install incus && sudo usermod -aG incus "$USER"' "$tmp/out"
+  [ ! -e "$HOME/power" ]
+  CPUS=2 NO_NETWORK=IPv4 reject "$cli" register a/b
+  for expected in 'runnerbay-linux-22 está sem IPv4' 'on incusbr-7 to any port 67 proto udp' \
+    'on incusbr-7 to any port 53' 'on incusbr-7 from 10.7.0.0/24' 'DOCKER-USER -i incusbr-7'; do
+    grep -Fq "$expected" "$tmp/out"
+  done
+  grep -Fxq 'incus launch images:ubuntu/24.04 runnerbay-linux-22 --vm -q -c limits.cpu=2 -c limits.memory=8GiB -c user.runnerbay-owner=repo-22 -d root,size=64GiB' "$HOME/calls"
+  [ ! -e "$HOME/runner" ] && [ ! -e "$inventory/linux-22.json" ] || exit 1
+
+  # A VM que ficou sem rede é aproveitada na nova tentativa.
+  "$cli" register a/b | grep '1 de 1'
+  "$cli" register a/b | grep '1 de 1'
+  [ "$(grep -c '^incus launch ' "$HOME/calls")" = 1 ]
+  [ "$(grep -c 'exec ./config.sh' "$HOME/calls")" = 1 ]
+  grep -q ' _ /home/gha22/actions-runner a/b runnerbay-linux-22 runnerbay-linux-x64$' "$HOME/calls"
+  if grep -r fake-secret "$HOME/calls" "$inventory"; then exit 1; fi
+  jq -e '.machine=="runnerbay-linux-22" and .runner=="7"' "$inventory/linux-22.json" >/dev/null
+  BOOT=degraded "$cli" register a/b
+  DISK=4000000000 reject "$cli" register a/b
+  grep -q 'não foi expandido' "$tmp/out"
+  OWNER=repo-9 reject "$cli" register a/b
+  grep -q 'Propriedade inválida' "$tmp/out"
+  GUEST_ARCH=arm64 reject "$cli" register a/b
+  grep -q 'Arquitetura Linux incompatível' "$tmp/out"
+  HOST_ARCH=aarch64 GUEST_ARCH=arm64 LABEL=runnerbay-linux-arm64 "$cli" status | grep 'serviço=active'
+  VM_TYPE=container reject "$cli" status
+  VM_OS=Debian reject "$cli" status
+  VM=outra "$cli" status | grep 'máquina=absent'
+  echo Frozen > "$HOME/power"
+  reject "$cli" register a/b
+  grep -q 'Estado desconhecido: Frozen' "$tmp/out"
+  echo Ready > "$HOME/power"
+  "$cli" status | grep 'máquina=running'
+  BUSY=true reject "$cli" stop linux
+  [ "$(cat "$HOME/power")" = Ready ]
+  "$cli" stop linux a/b
+  "$cli" status | grep 'máquina=stopped'
+  NO_NETWORK=DNS reject "$cli" start linux
+  grep -q 'sem DNS' "$tmp/out"
+  NO_NETWORK=TCP reject "$cli" register a/b
+  grep -q 'sem saída para a internet' "$tmp/out"
+  "$cli" restart linux
+  "$cli" stop linux
+  "$cli" start linux
+  "$cli" logs linux
+
+  VM=runnerbay-linux-user-1 reject "$cli" --compartilhar a/b
+  grep -q 'Modo ou identidade mudou' "$tmp/out"
+  rm "$inventory/linux-22.json"
+  # Sem inventário, uma VM dedicada impede migrar para a compartilhada em silêncio.
+  reject "$cli" --compartilhar a/b
+  grep -q 'Registro órfão' "$tmp/out"
+  touch "$HOME/removed"
+  reject "$cli" --compartilhar a/b
+  grep -q 'Possível instalação em outro modo' "$tmp/out"
+  VM=runnerbay-linux-user-1 reject "$cli" register a/b
+  grep -q 'Confira a instalação compartilhada' "$tmp/out"
+  rm "$HOME/runner" "$HOME/power"
+  export VM=runnerbay-linux-user-1 OWNER=owner-1
+  "$cli" --compartilhar a/b | grep '1 de 1'
+  grep -q '^incus launch images:ubuntu/24.04 runnerbay-linux-user-1 .*limits.cpu=4 .*runnerbay-owner=owner-1 ' "$HOME/calls"
+  "$cli" stop linux | grep 'afeta a/b'
+  [ ! -e "$HOME/orb-no-linux" ]
 
   "$cli" skill --install --global
   "$cli" skill --status | grep -c ': instalada$'

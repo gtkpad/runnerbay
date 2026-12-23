@@ -1,0 +1,4 @@
+#!/bin/bash
+# Fixa a presença do KVM no host Linux simulado.
+if [ "$*" = /dev/kvm ]; then exit "${NO_KVM:-0}"; fi
+exec /bin/ls "$@"

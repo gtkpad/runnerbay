@@ -1,0 +1,50 @@
+#!/bin/bash
+echo "incus $*" >> "$MOCK/calls"
+case "$*" in
+ version) echo 'Client version: 6.0.4';;
+ 'list -f json')
+   if [ "${INCUS_ACCESS:-1}" = 0 ]; then echo 'Error: permission denied' >&2; exit 1; fi
+   [ -e "$MOCK/power" ] || { echo '[]'; exit; }
+   printf '[{"name":"%s","status":"%s","type":"%s","config":{"image.os":"%s","image.release":"noble"}}]\n' \
+     "${VM:-runnerbay-linux-22}" "$(cat "$MOCK/power")" "${VM_TYPE:-virtual-machine}" "${VM_OS:-Ubuntu}";;
+ 'launch '*) echo Running > "$MOCK/power";;
+ 'start '*) echo Running > "$MOCK/power";;
+ 'stop '*) echo Stopped > "$MOCK/power";;
+ 'config get '*' user.runnerbay-owner') echo "${OWNER:-repo-22}";;
+ 'profile show default') printf 'devices:\n  eth0:\n    network: incusbr-7\n    type: nic\n';;
+ 'exec -T '*' -- '*)
+   case "$*" in
+    *'is-system-running --wait') echo "${BOOT:-running}"; [ "${BOOT:-running}" = running ];;
+    *'findmnt -bno SIZE /') echo "${DISK:-65000000000}";;
+    *'dpkg --print-architecture') echo "${GUEST_ARCH:-amd64}";;
+    *'bash -s -- gha22'*)
+      script=$(cat)
+      bash -n <<<"$script" || exit 1
+      case "$script" in
+        *'echo registered'*) if [ -e "$MOCK/runner" ]; then echo registered; else echo new; fi;;
+      esac;;
+    *'bash -s')
+      script=$(cat)
+      bash -n <<<"$script" || exit 1
+      if [[ "$script" = *getent* ]]; then
+        export NO_NETWORK
+        bash -s <<<"ip() { [ \"\$NO_NETWORK\" = IPv4 ] || echo default; }
+          getent() { [ \"\$NO_NETWORK\" != DNS ]; }
+          timeout() { [ \"\$NO_NETWORK\" != TCP ]; }
+          sleep() { SECONDS=60; }
+          $script"
+      fi;;
+    *'test ! -e '*) [ ! -e "$MOCK/runner" ];;
+    *'jq '*) echo 7;;
+    *'cat '*.service|*'list-unit-files'*) echo actions.runner.b.service;;
+    *'systemctl show '*User*) echo gha22;;
+    *'systemctl show '*Directory*) echo /home/gha22/actions-runner;;
+    *'systemctl is-active'*) echo active;;
+    *'-- runuser -u gha22 -- env HOME=/home/gha22 bash -c'*'exec ./config.sh'*)
+      read -r secret; [ "$secret" = fake-secret ] || exit 1
+      touch "$MOCK/runner"; rm "$MOCK/removed";;
+    *'test -s '*|*journalctl*) ;;
+    *) exit 1;;
+   esac;;
+ *) exit 1;;
+esac

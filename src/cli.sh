@@ -14,7 +14,7 @@ sha256() {
 detect_host() {
   case "$(uname -s)" in
     Darwin) host=macos; vm=orbstack ;;
-    Linux) host=linux ;;
+    Linux) host=linux; vm=incus ;;
     *) fail 'Execute no Mac ou no Linux.' ;;
   esac
   case "$(uname -m)" in
@@ -65,6 +65,7 @@ doctor() {
   df -h "$HOME" "${TMPDIR:-/tmp}"
   if [ "$host" = linux ]; then
     for tool in gh jq python3; do command -v "$tool" || echo "$tool ausente. Execute: sudo apt install $tool"; done
+    incus_doctor
   else
     for tool in gh jq python3 orb tart utmctl; do command -v "$tool" || echo "$tool ausente"; done
     if command -v tart >/dev/null; then tart --version || echo 'Tart inválido'; fi
@@ -134,7 +135,6 @@ main() {
     [[ "$selected_systems" != *",$os,"* ]] || fail "Sistema repetido: $os"
     selected_systems=$selected_systems$os,
     resolve_provider
-    [ "$action:$mode" = doctor:vm ] || provider_ready
   done
   if [ "$action" = doctor ]; then
     [ $((all+count+patch+shared)) = 0 ] || fail 'Use doctor [--os SISTEMA] [--mode MODO].'

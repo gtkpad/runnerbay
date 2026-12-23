@@ -24,13 +24,6 @@ resolve_provider() {
   esac
 }
 
-# Retire daqui cada provedor que passar a funcionar em host Linux.
-provider_ready() {
-  case "$host:$provider" in
-    linux:linux) fail "O modo $mode ainda não está disponível em host Linux." ;;
-  esac
-}
-
 identity() {
   resolve_provider
   if [ "$shared" = 1 ]; then

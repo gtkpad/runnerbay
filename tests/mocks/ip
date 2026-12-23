@@ -1,0 +1,3 @@
+#!/bin/bash
+[ "$*" = '-4 route show dev incusbr-7 proto kernel' ] || exit 1
+echo '10.7.0.0/24 scope link src 10.7.0.1'

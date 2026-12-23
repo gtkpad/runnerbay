@@ -169,9 +169,9 @@ linux_power() {
 
 linux_verify() {
   [ "$("$vm"_owner)" = "$scope" ] || fail "Propriedade inválida: $machine"
-  case "$(guest dpkg --print-architecture):$(uname -m)" in
+  case "$(guest dpkg --print-architecture):$host_arch" in
     arm64:arm64) arch=arm64 ;;
-    amd64:x86_64) arch=x64 ;;
+    amd64:x64) arch=x64 ;;
     *) fail 'Arquitetura Linux incompatível.' ;;
   esac
 }

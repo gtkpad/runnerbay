@@ -45,7 +45,7 @@ O registro inicial levou 18,5 s com a imagem já disponível. Uma amostra em rep
 
 ## Imagem local e migração
 
-Em novos registros, a CLI envia apenas o Dockerfile ao Docker. A construção usa o manifesto oficial fixado, baixa atualizações assinadas do Ubuntu para `libc6` e `libc-bin` e exige no mínimo `2.39-0ubuntu8.13`. A imagem final mantém o Node interno para as actions e remove o npm interno e ferramentas Docker sem uso. Para usar npm no projeto, configure Node com `actions/setup-node`. O build requer acesso aos repositórios do Ubuntu. Um erro impede criar o container.
+Em novos registros, a CLI envia apenas o Dockerfile ao Docker. A construção usa o manifesto oficial fixado, baixa as atualizações assinadas de todos os pacotes do Ubuntu e exige `libc6` e `libc-bin` em `2.39-0ubuntu8.13` ou mais recente. A imagem final mantém o Node interno para as actions e remove o npm interno e ferramentas Docker sem uso. Para usar npm no projeto, configure Node com `actions/setup-node`. O build requer acesso aos repositórios do Ubuntu. Um erro impede criar o container.
 
 A CLI grava o ID da imagem produzida e o ID do container no inventário. Ao repetir o registro, reutiliza a instância verificada. A imagem inicial pode mudar entre builds por causa das atualizações do Ubuntu. As atualizações automáticas do runner também podem modificar o conteúdo do container.
 
@@ -53,7 +53,9 @@ Registros anteriores sem ID de imagem continuam reconhecidos pelo digest origina
 
 ## Auditoria da imagem
 
-A auditoria cobre a imagem ARM64. O manifesto x64, usado no host Linux, ainda não foi auditado.
+Em 23/12/2026, o Trivy 0.77.0, com a base do mesmo dia, examinou nove alvos da imagem x64 construída pela CLI em um servidor Debian 13. A primeira versão tinha duas ocorrências altas da mesma falha, CVE-2026-150246, em `login` e `passwd`. A construção passou a atualizar todos os pacotes do Ubuntu, e a nova varredura não encontrou ocorrência alta ou crítica. Containers já criados mantêm a imagem antiga até serem recriados.
+
+As auditorias abaixo cobrem a imagem ARM64, construída antes dessa mudança.
 
 Em 15/12/2026, o Trivy 0.76.2 verificou o manifesto Linux ARM64 fixado no provedor. A base de vulnerabilidades de 13/12 apontou 40 ocorrências altas, correspondentes a 32 identificadores distintos, e nenhuma crítica. Foram 22 em componentes Node.js, 16 em binários Go de ferramentas de container e duas no Ubuntu. Duas ocorrências não tinham versão corrigida indicada.
 

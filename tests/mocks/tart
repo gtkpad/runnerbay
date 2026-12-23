@@ -6,6 +6,7 @@ case "$1" in
  stop) echo stopped > "$MOCK/mac";;
  run) echo running > "$MOCK/mac"; sleep 4;;
  exec)
+  [[ "$*" = *--help* ]] || [ "$(cat "$MOCK/mac")" = running ] || exit 1
   case "$*" in
    *--help*) echo '-i';;
    *runnerbay-owner*) echo repo-22;;

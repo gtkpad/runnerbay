@@ -150,7 +150,7 @@ echo '# corrupt' >> "$tmp/build/runnerbay.sh"
 reject bash "$tmp/build/install.sh"
 cmp "$cli" runnerbay.sh
 "$cli" register a/b | grep '1 de 1'
-for setting in Restart=always RestartSec=5 KillMode=control-group StartLimitIntervalSec=120 StartLimitBurst=5; do
+for setting in Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/runnerbay/workspace Restart=always RestartSec=5 KillMode=control-group StartLimitIntervalSec=120 StartLimitBurst=5; do
   grep -Fxq "$setting" "$tmp/service.sh"
 done
 RELOAD_FAILURE=1 reject "$cli" register a/b
@@ -432,6 +432,14 @@ RULES
   grep -q 'sem saída para a internet' "$tmp/out"
   "$cli" restart linux
   "$cli" stop linux
+  # Runner removido no GitHub: não liga a VM, que depois não poderia ser parada.
+  touch "$HOME/removed"
+  reject "$cli" start linux
+  grep -q 'Registro órfão' "$tmp/out"
+  [ "$(cat "$HOME/power")" = Stopped ]
+  rm "$HOME/removed"
+  START_FAIL=1 reject "$cli" start linux
+  grep -q 'incus operation list' "$tmp/out"
   "$cli" start linux
   "$cli" logs linux
 

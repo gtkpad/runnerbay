@@ -1274,7 +1274,11 @@ incus_start() {
   incus start "$machine" ||
     fail "O Incus não ligou $machine. Se a criação foi interrompida há pouco, espere ela terminar em incus operation list e repita o comando."
 }
-incus_stop() { incus stop "$machine"; }
+incus_stop() {
+  # O desligamento leva segundos. O kernel do Ubuntu às vezes trava nessa etapa, e o Incus esperaria 10 minutos.
+  incus stop "$machine" --timeout 120 ||
+    fail "$machine não desligou em 2 minutos. Nenhum job estava em andamento. Para forçar, execute: incus stop --force $machine"
+}
 windows_install() {
   if ! command -v utmctl >/dev/null; then need_brew; brew install --cask utm; fi
   utmctl exec --help | grep -q -- '--input' || fail 'UTM sem suporte a stdin.'

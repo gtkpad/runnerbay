@@ -432,6 +432,10 @@ RULES
   grep -q 'sem saída para a internet' "$tmp/out"
   "$cli" restart linux
   "$cli" stop linux
+  "$cli" start linux
+  STOP_FAIL=1 reject "$cli" stop linux
+  grep -q 'incus stop --force runnerbay-linux-x64-22' "$tmp/out"
+  "$cli" stop linux
   # Runner removido no GitHub: não liga a VM, que depois não poderia ser parada.
   touch "$HOME/removed"
   reject "$cli" start linux

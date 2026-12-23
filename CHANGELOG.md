@@ -4,7 +4,7 @@
 
 - A CLI passa a rodar também em host Linux, em Debian 13 x64 e ARM64. Os runners Linux podem usar container no Docker do host, VM do Incus ou o próprio Debian com systemd. Consulte o [guia do host Linux](https://github.com/gtkpad/runnerbay/blob/v0.2.0/docs/linux.md), com a preparação, os riscos e a migração a partir do Mac.
 - Em host Linux, `runnerbay auto on` liga o container quando há job na fila e o desliga após 10 minutos ocioso.
-- O host Linux passou em testes com o GitHub simulado em um servidor x64. Jobs reais e um host ARM64 ainda não foram confirmados. Consulte a [validação por modo](https://github.com/gtkpad/runnerbay/blob/v0.2.0/docs/linux.md#validação).
+- O host Linux executou jobs reais nos três modos em um servidor x64. Um host ARM64 ainda não foi testado. Consulte a [validação por modo](https://github.com/gtkpad/runnerbay/blob/v0.2.0/docs/linux.md#validação).
 - Uma pasta somente leitura deixada por um job, como o cache de módulos do Go, não derruba mais os jobs seguintes nos modos `container` e `native`. Containers já existentes recebem a correção ao repetir `runnerbay register dono/projeto --mode container`. Instalações `native` existentes no Mac mantêm a limpeza antiga. Consulte o [diagnóstico](https://github.com/gtkpad/runnerbay/blob/v0.2.0/docs/troubleshooting.md#mais-de-um-modo).
 - No modo `vm`, arquivos do root deixados por um job com `container:` ou Docker não travam mais o checkout seguinte. VMs já existentes recebem a correção ao repetir `runnerbay register` e depois `runnerbay restart`.
 - `--ajustar` não altera mais jobs Linux ou do modo `native` que usam `sudo`, pois o usuário do runner não tem esse acesso.

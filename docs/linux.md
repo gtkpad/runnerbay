@@ -219,12 +219,15 @@ Se o runner novo falhar, volte temporariamente ao GitHub com `gh variable set US
 
 ## Validação
 
-Em 23/12/2026, em um servidor Debian 13 x64, com GitHub e registro simulados.
+Em 23/12/2026, um servidor Debian 13 x64 executou jobs reais de um repositório privado do GitHub, com o Actions Runner 2.339.
 
-| Modo | Verificado | Job real |
+| Modo | Ambiente | Confirmado com jobs reais |
 | --- | --- | --- |
-| `container` | Docker rootless com os limites aplicados | Pendente |
-| `vm` | VM do Incus com Docker, Compose e Buildx | Pendente |
-| `native` | Runner direto em uma VM descartável, inclusive após reiniciá-la | Pendente |
+| `container` | Docker rootless | Limites de CPU, memória e processos, isolamento do host, Node.js, Python e `uv`, workspace limpo entre jobs e atualização de um container já existente |
+| Partida sob demanda | Docker rootless | Início do job entre 23 e 29 segundos com o container parado, parada após 10 minutos ocioso e nova partida |
+| `vm` | Incus 6.0 com KVM | Docker, Compose, Buildx, `services:`, `container:`, Node.js, Python e atualização de uma VM já existente |
+| `native` | systemd em uma VM Debian 13 descartável | `actions/checkout`, Node.js, `uv`, isolamento do host e volta após reiniciar a VM |
 
-Não foram verificados um host ARM64 real nem a volta dos runners após reiniciar o servidor.
+Nos três modos, a parada foi recusada durante um job, um job na fila rodou após o `start` e o registro repetido manteve o mesmo runner. Com a VM parada, o job da fila começou em cerca de 1 minuto. A criação da VM levou cerca de 3 minutos.
+
+Não foram verificados um host ARM64 real, a volta dos runners após reiniciar o servidor nem o serviço permanente do `runnerbay auto on` com jobs reais. O serviço foi testado em uma VM com o GitHub simulado.

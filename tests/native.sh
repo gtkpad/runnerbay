@@ -21,8 +21,10 @@ reject register --os linux --mode native a/b
 grep -q 'Combinação incompatível' "$tmp/out"
 HOST_OS=Linux reject register --os macos --mode native a/b
 grep -q 'exige um Mac' "$tmp/out"
-HOST_OS=Linux reject install a/b --os linux --mode native
-grep -q 'ainda não está disponível em host Linux' "$tmp/out"
+HOST_OS=Linux reject register --os linux --mode native --todos
+grep -q 'Selecione explicitamente' "$tmp/out"
+HOST_OS=Linux reject install --os linux --mode native
+grep -q 'install dono/repo --os linux' "$tmp/out"
 [ ! -e "$tmp/calls" ]
 
 # Verifica o conteúdo gerado sem chamar sudo ou instalar arquivos no sistema.
@@ -46,17 +48,20 @@ if [ -x /usr/sbin/visudo ]; then
 else
   echo 'Pulado sem sudo instalado: visudo.'
 fi
-work=$tmp/data/runner/_work/b/b
-mkdir -p "$work" "$tmp/outside"
-touch "$work/.dirty" "$tmp/outside/keep"
-ln -s "$tmp/outside" "$work/link"
+clean_workspace() {
+  local work=$1/data/runner/_work/b/b
+  mkdir -p "$work" "$1/outside"
+  touch "$work/.dirty" "$1/outside/keep"
+  ln -s "$1/outside" "$work/link"
+  GITHUB_REPOSITORY=a/b bash "$1/CLEAN"
+  [ ! -e "$work/.dirty" ] && [ ! -L "$work/link" ] || exit 1
+  rmdir "$work"
+  ln -s "$1/outside" "$work"
+  if GITHUB_REPOSITORY=a/b bash "$1/CLEAN"; then exit 1; fi
+  [ -f "$1/outside/keep" ]
+}
 if [ "$system" != Darwin ]; then sed 's/find -x \./find . -xdev/' "$tmp/CLEAN" > "$tmp/gnu"; mv "$tmp/gnu" "$tmp/CLEAN"; fi
-GITHUB_REPOSITORY=a/b bash "$tmp/CLEAN"
-[ ! -e "$work/.dirty" ] && [ ! -L "$work/link" ] || exit 1
-rmdir "$work"
-ln -s "$tmp/outside" "$work"
-if GITHUB_REPOSITORY=a/b bash "$tmp/CLEAN"; then exit 1; fi
-[ -f "$tmp/outside/keep" ]
+clean_workspace "$tmp"
 
 function /usr/bin/id() {
   case "$*" in '-u rb22') echo 502 ;; '-u') echo 501 ;; '-G rb22') echo "${GROUP_LIST:-20}" ;; *) exit 1;; esac
@@ -118,4 +123,155 @@ grep -q 'Falha ao carregar' "$tmp/failed"
 (unset remote; main start macos --mode native)
 [ -e "$tmp/active" ]
 [ -e "$tmp/enabled" ]
+
+(
+  tmp=$tmp/systemd
+  mkdir -p "$tmp/22/data"
+  export HOME=$tmp MOCK=$tmp HOST_OS=Linux HOST_ARCH=x86_64
+  export LABEL=runnerbay-linux-native-x64 NAME=runnerbay-linux-native-x64-22
+  provider_file=src/providers/systemd.sh
+  source "$provider_file"
+  refuse() {
+    local message=$1
+    shift
+    set +e
+    (set -e; "$@") >"$tmp/out" 2>&1
+    result=$?
+    set -e
+    [ "$result" != 0 ] && grep -q "$message" "$tmp/out" || { echo "Recusa ausente: $message"; cat "$tmp/out"; exit 1; }
+  }
+
+  sed -n '/^set -eu$/,/^ADMIN$/p' "$provider_file" | sed '$d' | bash -n
+  for part in CONTROL CLEAN; do
+    sed -n "/<<'$part'$/,/^$part$/p" "$provider_file" | sed '1d;$d' > "$tmp/$part"
+    bash -n "$tmp/$part"
+  done
+  for part in UNIT RULES; do
+    sed -n "/<<$part$/,/^$part$/p" "$provider_file" |
+      sed "1d;\$d;s@\$base@$tmp/22@g;s/\$unit/runnerbay-22.service/g;s/\$user/rb22/g;s/\$1/22/g;s/\$3/1001/g" > "$tmp/$part"
+    if grep -F '$' "$tmp/$part"; then exit 1; fi
+  done
+  if grep -E 'systemctl (status|edit)|\*' "$tmp/RULES"; then exit 1; fi
+  if [ -x /usr/sbin/visudo ]; then /usr/sbin/visudo -cf - < "$tmp/RULES"; fi
+  install -m 755 "$tmp/CONTROL" "$tmp/22/control"
+  cp "$tmp/UNIT" "$tmp/runnerbay-22.service"
+  if command -v systemd-analyze >/dev/null; then
+    systemd-analyze verify --recursive-errors=no "$tmp/runnerbay-22.service"
+  else
+    echo 'Pulado sem systemd: systemd-analyze.'
+  fi
+  clean_workspace "$tmp"
+
+  systemd_account
+  [ "$systemd_user $base $unit_file" = 'rb22 /var/lib/runnerbay/22 /etc/systemd/system/runnerbay-22.service' ]
+  systemd_account() {
+    systemd_user=rb22
+    base=$tmp/22
+    unit=runnerbay-22.service
+    unit_file=$tmp/$unit
+  }
+  systemd_check() { :; }
+  function /usr/bin/id() {
+    case "$*" in
+      -u) echo 1001 ;;
+      '-u rb22'|rb22) [ -e "$tmp/account" ] && echo 989 ;;
+      '-nG rb22') echo "${GROUP_LIST:-rb22}" ;;
+      *) exit 1 ;;
+    esac
+  }
+  function /usr/bin/stat() {
+    case "$3" in
+      */data) echo 989:700 ;;
+      */control) echo "${CONTROL_MODE:-0:755}" ;;
+      *) echo 0:755 ;;
+    esac
+  }
+  # Simula o sudo da etapa administrativa, que recebe o script pela entrada padrão.
+  function /usr/bin/env() {
+    [ "$*" = '-i PATH=/usr/bin:/bin:/usr/sbin:/sbin /usr/bin/sudo /bin/bash -se -- 22 1 1001' ] || exit 1
+    cat >/dev/null
+    echo sudo >> "$tmp/admin"
+    [ -z "${SUDO_FAIL:-}" ] || return 1
+    mv "$tmp/prepared" "$tmp/22"
+    touch "$tmp/account"
+  }
+  function /usr/bin/systemctl() {
+    case "$*" in
+      'show runnerbay-22.service -p ActiveState --value'|'is-active runnerbay-22.service') cat "$tmp/state" ;;
+      *) exit 1 ;;
+    esac
+  }
+  function /usr/bin/sudo() {
+    case "$*" in
+      '-n /usr/bin/systemctl enable runnerbay-22.service') touch "$tmp/enabled" ;;
+      '-n /usr/bin/systemctl disable runnerbay-22.service') rm -f "$tmp/enabled" ;;
+      '-n /usr/bin/systemctl start runnerbay-22.service')
+        if [ -n "${START_FAIL:-}" ]; then echo activating > "$tmp/state"; return 1; fi
+        echo active > "$tmp/state" ;;
+      '-n /usr/bin/systemctl stop runnerbay-22.service') echo inactive > "$tmp/state" ;;
+      *) exit 1 ;;
+    esac
+  }
+  release_for() { [ "$*" = 'linux x64 tar.gz' ] || exit 1; version=v1.2.3; sha=sha256:abc; }
+  systemd_control() {
+    case "$1" in
+      configure)
+        [ "$(cat)" = $'a/b\nv1.2.3\nabc\nfake-secret' ] || exit 1
+        rm "$tmp/removed" ;;
+      identity) printf '%s\n' "$NAME" https://github.com/a/b 7 ;;
+      logs) echo logs ;;
+      *) exit 1 ;;
+    esac
+  }
+  printf '%s\n' 1:22:989:1001 > "$tmp/22/owner"
+  touch "$tmp/22/clean.sh" "$tmp/removed"
+  cp "$tmp/UNIT" "$tmp/22/service"
+  mv "$tmp/22" "$tmp/prepared"
+  echo inactive > "$tmp/state"
+
+  refuse 'Execute install a/b' main register a/b --os linux --mode native
+  install=(main install a/b --os linux --mode native)
+  touch "$tmp/account"
+  refuse 'não foi criada pelo RunnerBay' "${install[@]}"
+  rm "$tmp/account"
+  [ ! -e "$tmp/admin" ]
+  SUDO_FAIL=1 refuse 'conta autorizada no sudo' "${install[@]}"
+  [ ! -e "$tmp/22" ]
+  ("${install[@]}")
+  ("${install[@]}")
+  [ "$(grep -c sudo "$tmp/admin")" = 2 ]
+  GROUP_LIST='rb22 docker' refuse 'somente ao próprio grupo' "${install[@]}"
+  CONTROL_MODE=0:775 refuse 'Controle nativo inseguro' "${install[@]}"
+  CONTROL_MODE=989:755 refuse 'Controle nativo inseguro' "${install[@]}"
+  PROJECT_OWNER=5 refuse 'proprietário divergente' "${install[@]}"
+  echo '# alterada' >> "$tmp/runnerbay-22.service"
+  refuse 'serviço ou proprietário divergente' "${install[@]}"
+  cp "$tmp/UNIT" "$tmp/runnerbay-22.service"
+
+  (main register a/b --os linux --mode native)
+  (main register a/b --os linux --mode native)
+  [ -e "$tmp/enabled" ]
+  (main status linux --mode native) | grep 'máquina=running serviço=active'
+  (main logs linux --mode native)
+  BUSY=true refuse 'ocupado' main stop linux --mode native
+  BUSY=true refuse 'ocupado' main restart linux --mode native
+  [ -e "$tmp/enabled" ] && [ "$(cat "$tmp/state")" = active ]
+  (main restart linux --mode native)
+  (main stop linux --mode native)
+  [ ! -e "$tmp/enabled" ] && [ "$(cat "$tmp/state")" = inactive ]
+  PRIVATE=false refuse 'privado ativo' main start linux --mode native
+  RID=8 refuse 'divergente' main start linux --mode native
+  START_FAIL=1 refuse 'Falha ao iniciar' main start linux --mode native
+  [ ! -e "$tmp/enabled" ] && [ "$(cat "$tmp/state")" = inactive ]
+  touch "$tmp/enabled"
+  echo failed > "$tmp/state"
+  (main stop linux --mode native)
+  [ ! -e "$tmp/enabled" ]
+  echo maintenance > "$tmp/state"
+  refuse 'desconhecido' main start linux --mode native
+  echo inactive > "$tmp/state"
+  (main start linux --mode native)
+  [ -e "$tmp/enabled" ] && [ "$(cat "$tmp/state")" = active ]
+  if grep -r fake-secret "$tmp/calls" "$tmp/.config"; then exit 1; fi
+)
 echo 'nativo OK'

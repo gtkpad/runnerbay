@@ -27,7 +27,7 @@ resolve_provider() {
 # Retire daqui cada provedor que passar a funcionar em host Linux.
 provider_ready() {
   case "$host:$provider" in
-    linux:linux|linux:systemd) fail "O modo $mode ainda não está disponível em host Linux." ;;
+    linux:linux) fail "O modo $mode ainda não está disponível em host Linux." ;;
   esac
 }
 

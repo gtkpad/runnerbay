@@ -14,7 +14,7 @@ sha256() {
 detect_host() {
   case "$(uname -s)" in
     Darwin) host=macos; vm=orbstack ;;
-    Linux) host=linux ;;
+    Linux) host=linux; vm=incus ;;
     *) fail 'Execute no Mac ou no Linux.' ;;
   esac
   case "$(uname -m)" in
@@ -65,6 +65,7 @@ doctor() {
   df -h "$HOME" "${TMPDIR:-/tmp}"
   if [ "$host" = linux ]; then
     for tool in gh jq python3; do command -v "$tool" || echo "$tool ausente. Execute: sudo apt install $tool"; done
+    incus_doctor
   else
     for tool in gh jq python3 orb tart utmctl; do command -v "$tool" || echo "$tool ausente"; done
     if command -v tart >/dev/null; then tart --version || echo 'Tart inválido'; fi
@@ -134,7 +135,6 @@ main() {
     [[ "$selected_systems" != *",$os,"* ]] || fail "Sistema repetido: $os"
     selected_systems=$selected_systems$os,
     resolve_provider
-    [ "$action:$mode" = doctor:vm ] || provider_ready
   done
   if [ "$action" = doctor ]; then
     [ $((all+count+patch+shared)) = 0 ] || fail 'Use doctor [--os SISTEMA] [--mode MODO].'
@@ -468,13 +468,6 @@ resolve_provider() {
   esac
 }
 
-# Retire daqui cada provedor que passar a funcionar em host Linux.
-provider_ready() {
-  case "$host:$provider" in
-    linux:linux) fail "O modo $mode ainda não está disponível em host Linux." ;;
-  esac
-}
-
 identity() {
   resolve_provider
   if [ "$shared" = 1 ]; then
@@ -569,7 +562,6 @@ prepare() {
 }
 
 power_state() {
-  provider_ready
   "$provider"_power
   case "$power" in running|stopped|absent) ;; *) fail "Estado desconhecido: $power";; esac
 }
@@ -922,9 +914,9 @@ linux_power() {
 
 linux_verify() {
   [ "$("$vm"_owner)" = "$scope" ] || fail "Propriedade inválida: $machine"
-  case "$(guest dpkg --print-architecture):$(uname -m)" in
+  case "$(guest dpkg --print-architecture):$host_arch" in
     arm64:arm64) arch=arm64 ;;
-    amd64:x86_64) arch=x64 ;;
+    amd64:x64) arch=x64 ;;
     *) fail 'Arquitetura Linux incompatível.' ;;
   esac
 }
@@ -983,6 +975,84 @@ orbstack_owner() { guest cat /etc/orb-actions-owner; }
 orbstack_ready() { :; }
 orbstack_start() { orb start "$machine"; }
 orbstack_stop() { orb stop "$machine"; }
+incus_kvm() {
+  ls /dev/kvm >/dev/null 2>&1 ||
+    fail 'KVM indisponível: /dev/kvm não existe. Ative a virtualização no firmware do host e execute: sudo modprobe kvm_intel (Intel) ou sudo modprobe kvm_amd (AMD).'
+}
+incus_check() {
+  local group='sudo usermod -aG incus "$USER"'
+  command -v incus >/dev/null 2>&1 ||
+    fail "Incus ausente. Execute: sudo apt install incus && $group. Depois, saia da sessão e entre de novo."
+  incus list -f json >/dev/null ||
+    fail "Sem acesso ao Incus. Execute: $group. Depois, saia da sessão e entre de novo."
+}
+incus_install() { incus_kvm; incus_check; }
+incus_doctor() {
+  (incus_kvm; echo '/dev/kvm disponível') || true
+  if command -v incus; then incus version; fi
+  (incus_check; echo 'Acesso ao Incus confirmado'; incus_firewall) || true
+}
+incus_list() {
+  incus list -f json | jq 'map({name,
+    state: ({Running:"running", Ready:"running", Stopped:"stopped"}[.status] // .status),
+    compatible: (.type=="virtual-machine" and .config["image.os"]=="Ubuntu" and .config["image.release"]=="noble")})'
+}
+incus_exec() {
+  local name=$1 account=$2
+  shift 2
+  # incus exec --user ignora os grupos suplementares, como o docker.
+  if [ "$account" != root ]; then set -- runuser -u "$account" -- env HOME="/home/$account" "$@"; fi
+  incus exec -T "$name" -- "$@"
+}
+incus_create() {
+  local cpus
+  cpus=$(nproc)
+  [ "$cpus" -le 4 ] || cpus=4
+  log "Criando a VM $machine no Incus"
+  # O dono fica na configuração para valer mesmo se a criação for interrompida.
+  incus launch images:ubuntu/24.04 "$machine" --vm -q -c limits.cpu="$cpus" -c limits.memory=8GiB \
+    -c user.runnerbay-owner="$scope" -d root,size=64GiB </dev/null
+}
+incus_owner() { incus config get "$machine" user.runnerbay-owner; }
+incus_ready() {
+  local state='' problem deadline=$((SECONDS+600))
+  log "Aguardando a inicialização de $machine"
+  # A 6.0 não tem incus wait. O disco só cresce no fim do boot e as falhas de degraded são conferidas a seguir.
+  until [ "$state" = running ] || [ "$state" = degraded ]; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "$machine não concluiu a inicialização em 10 minutos."
+    state=$(guest timeout 60 systemctl is-system-running --wait </dev/null 2>/dev/null) || sleep 2
+  done
+  [ "$(guest findmnt -bno SIZE /)" -ge 34359738368 ] || fail "O disco de $machine não foi expandido."
+  problem=$(guest bash -s <<'LINUX'
+while ((SECONDS < 60)); do
+  if [ -z "$(ip -4 route show default)" ]; then problem='IPv4'
+  elif ! getent ahostsv4 github.com >/dev/null; then problem='DNS'
+  elif ! timeout 5 bash -c ': < /dev/tcp/github.com/443' 2>/dev/null; then problem='saída para a internet'
+  else exit 0; fi
+  sleep 2
+done
+echo "$problem"
+LINUX
+)
+  [ -z "$problem" ] || fail "$machine está sem $problem. $(incus_firewall)"
+}
+incus_firewall() {
+  local bridge cidr
+  bridge=$(incus profile show default | awk '$1=="network:" || $1=="parent:" {print $2; exit}')
+  cidr=$(ip -4 route show dev "$bridge" proto kernel | awk '{print $1; exit}')
+  cat <<HELP
+O firewall do host pode bloquear a rede das VMs. Com UFW ativo, execute:
+  sudo ufw allow in on $bridge to any port 67 proto udp
+  sudo ufw allow in on $bridge to any port 53
+  sudo ufw route allow in on $bridge from $cidr
+O Docker de sistema põe FORWARD em DROP. Com ele no host, execute também:
+  sudo iptables -I DOCKER-USER -i $bridge -j ACCEPT
+  sudo iptables -I DOCKER-USER -o $bridge -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+Guia: https://linuxcontainers.org/incus/docs/main/howto/network_bridge_firewalld/
+HELP
+}
+incus_start() { incus start "$machine"; }
+incus_stop() { incus stop "$machine"; }
 windows_install() {
   if ! command -v utmctl >/dev/null; then need_brew; brew install --cask utm; fi
   utmctl exec --help | grep -q -- '--input' || fail 'UTM sem suporte a stdin.'

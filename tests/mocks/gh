@@ -10,6 +10,7 @@ case "$2" in
    if [ ! -e "$MOCK/removed" ]; then
      printf '%s\t%s\tonline\t%s\t%s\n' "${RID:-7}" "${NAME:-orb-22}" "${BUSY:-false}" "${LABEL:-orbstack}"
    fi ;;
+ repos/actions/runner/releases/latest) printf 'v2.300.0\tsha256:%064d\n' 0;;
  --method) echo fake-secret;;
  *) exit 1;;
 esac

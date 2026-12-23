@@ -36,7 +36,6 @@ prepare() {
 }
 
 power_state() {
-  provider_ready
   "$provider"_power
   case "$power" in running|stopped|absent) ;; *) fail "Estado desconhecido: $power";; esac
 }

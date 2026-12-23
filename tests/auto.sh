@@ -76,6 +76,8 @@ rm "$unit"
 LINGER=no "$cli" auto on > "$tmp/out" 2>&1
 grep -q 'sudo loginctl enable-linger' "$tmp/out"
 grep -qx 'ExecStart=%h/.local/bin/runnerbay auto run' "$unit"
+# Sem limite de tentativas, o serviço volta sozinho depois de uma falha longa, como disco cheio.
+grep -qx 'StartLimitIntervalSec=0' "$unit"
 "$cli" auto on > "$tmp/out" 2>&1
 if grep -q linger "$tmp/out"; then exit 1; fi
 ACTIVE=activating reject "$cli" auto on
@@ -125,6 +127,11 @@ power running
 grep -q '^linux-container-22: Job na fila, ligando. .*online' "$tmp/out"
 [ "$(wc -l < "$tmp/out" | tr -d ' ')" = 1 ]
 
+stopped
+queue '{queued:[{id:5}],"5":[{id:50,status:"queued",labels:[$label|ascii_upcase]}]}'
+loop 1 15
+power running
+
 # O job que surge depois de uma resposta 304 e fica na segunda página também liga.
 queue '{in_progress:[{id:5}],"5":[range(120)|{id:.,status:"queued",labels:["ubuntu-latest"]}]}'
 stopped
@@ -147,6 +154,11 @@ power running
 loop 3 300
 power exited
 grep -q 'Ocioso há 10 minutos, parando' "$tmp/out"
+# Um start manual logo após a parada automática recebe um novo prazo.
+echo running > "$tmp/state"
+HOOK='echo running > $MOCK/state' HOOK_CYCLE=3 loop 4 300
+[ "$(grep -c 'Ocioso há 10 minutos' "$tmp/out")" = 1 ]
+power running
 echo running > "$tmp/state"
 HOOK='touch $MOCK/worker' HOOK_CYCLE=1 loop 4 300
 power running

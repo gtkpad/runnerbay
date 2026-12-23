@@ -30,8 +30,7 @@ $auto_mark
 [Unit]
 Description=RunnerBay, partida sob demanda dos runners em container
 After=docker.service
-StartLimitIntervalSec=300
-StartLimitBurst=5
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=%h/.local/bin/runnerbay auto run
@@ -111,6 +110,7 @@ auto_check() {
       [ -f "$idle" ] || echo "$now" > "$idle"
       [ "$((now-$(<"$idle")))" -ge 600 ] || return 0
       if auto_queued; then rm -f "$idle"; return; fi
+      rm -f "$idle"
       echo 'Ocioso há 10 minutos, parando.'
       timeout 300 bash "$0" stop linux "$repo" --mode container ;;
     exited|created)

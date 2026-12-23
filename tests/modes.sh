@@ -40,6 +40,9 @@ reject "$cli" stop linux a/b
 grep -q 'ambígua' "$tmp/out"
 PRIV=true reject "$cli" stop linux --mode container
 MOUNTS='[{}]' reject "$cli" stop linux --mode container
+NETWORK=host reject "$cli" stop linux --mode container
+CAP_ADD='["SYS_ADMIN"]' reject "$cli" stop linux --mode container
+DEVICES='[{}]' reject "$cli" stop linux --mode container
 INSTANCE=$(printf '%064d' 124) reject "$cli" stop linux --mode container
 LABEL="$LABEL,self-hosted" reject "$cli" stop linux --mode container
 BUSY=true reject "$cli" stop linux --mode container

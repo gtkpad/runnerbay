@@ -194,7 +194,28 @@ grep -q 'com outro nome\|Registro órfão' "$tmp/out"
   loop 2 15
 )
 power exited
-grep -q 'Outra operação em execução' "$tmp/out"
+# Uma operação manual em curso não atrasa o job em 5 minutos.
+[ "$(grep -c 'Outra operação em execução' "$tmp/out")" = 2 ]
+
+# Uma segunda instância é recusada e não toca no cache da primeira.
+(
+  exec 8>>"$state/lock"
+  flock -n 8
+  CYCLES=1 STEP=15 reject "$cli" auto run
+)
+grep -q 'já está em execução' "$tmp/out"
+
+# Cache sem conteúdo válido vira falha visível e é refeito na tentativa seguinte.
+cp "$tmp/queue.json" "$tmp/queue.old"
+queue '{}'
+stopped
+loop 1 15
+export cache=$state/linux-container-22-queued-1.cache
+grep -i '^etag:' "$cache" > "$tmp/broken"
+HOOK='cp "$MOCK/broken" "$cache"' HOOK_CYCLE=1 loop 2 15
+grep -q 'Resposta inválida' "$tmp/out"
+[ ! -e "$cache" ]
+mv "$tmp/queue.old" "$tmp/queue.json"
 mv "$tmp/state" "$tmp/state.old"
 loop 2 15
 [ "$(grep -c 'No such container.*Nova tentativa em 5 minutos' "$tmp/out")" = 1 ]

@@ -63,7 +63,8 @@ setup_repo() {
   lookup
   power_state
   if [ "$power" = absent ]; then
-    [ -z "$saved$remote" ] || fail "Registro órfão: $repo"
+    [ -z "$saved" ] || fail "Registro órfão: $repo"
+    [ -z "$remote" ] || fail "Registro órfão: $repo. O runner $runner_name existe no GitHub, mas não neste host. Remova-o em Settings → Actions → Runners e registre de novo."
   fi
   if [ "$provider" = linux ]; then
     local alternate names

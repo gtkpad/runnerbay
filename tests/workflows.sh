@@ -37,3 +37,22 @@ for pair in linux:container macos:native; do
   grep -q "runs-on: 'ubuntu-24.04' # keep" "$file"
   if grep -q USE_GITHUB_RUNNER .github/workflows/dirty.yml; then exit 1; fi
 done
+
+for arch in x64 arm64; do
+  for pair in vm:runnerbay-linux container:runnerbay-linux-container native:runnerbay-linux-native; do
+    git restore "$file" .github/workflows/modes.yml
+    python3 -I "$base/src/workflows.py" linux "${pair%:*}" linux "$arch"
+    grep -q "|| '${pair#*:}-$arch' }}" .github/workflows/modes.yml
+    if grep -Eq "\|\| '(orbstack|runnerbay-macos)" "$file" .github/workflows/modes.yml; then exit 1; fi
+    if grep -q USE_GITHUB_RUNNER .github/workflows/dirty.yml; then exit 1; fi
+  done
+done
+git restore "$file" .github/workflows/modes.yml
+if python3 -I "$base/src/workflows.py" macos native linux x64; then exit 1; fi
+if python3 -I "$base/src/workflows.py" linux native macos arm64; then exit 1; fi
+git diff --quiet -- "$file" .github/workflows/modes.yml
+
+# A CLI gerada precisa repassar host e arquitetura ao ajuste.
+{ sed -n '/^adjust_workflows() {$/,/^PY$/p' "$base/runnerbay.sh"; echo '}'; } > adjust.sh
+(source ./adjust.sh; systems=linux mode=container host=linux host_arch=x64; adjust_workflows)
+grep -q "|| 'runnerbay-linux-container-x64' }}" .github/workflows/modes.yml

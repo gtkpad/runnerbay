@@ -23,7 +23,7 @@ trap 'rm -f "$tmp/runnerbay.sh" "$tmp/install.sh"; rmdir "$tmp"' EXIT
   printf '<!-- runnerbay:sha256=%s -->\nSKILL\n}\n' "$skill_digest"
   echo 'adjust_workflows() {'
   echo '  cd "$(git rev-parse --show-toplevel)"'
-  echo "  python3 -I - \"\$systems\" \"\$mode\" <<'PY'"
+  echo "  python3 -I - \"\$systems\" \"\$mode\" \"\$host\" \"\$host_arch\" <<'PY'"
   cat src/workflows.py
   printf 'PY\n}\nreadonly RUNNERBAY_VERSION=%s\nmain "$@"\n' "$version"
 } > "$tmp/runnerbay.sh"

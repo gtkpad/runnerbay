@@ -10,7 +10,7 @@ sha256() {
 
 # A chamada final só executa quando a função inteira tiver sido recebida.
 install_cli() {
-  local repo ref source_dir source_file bin dest profile shell_name update_path
+  local repo ref source_dir source_file bin dest profile shell_name update_path host
   case "${1:-}" in
     -h|--help)
       printf '%s\n' 'Uso: bash install.sh [DONO/REPOSITORIO [REF]]' \
@@ -21,8 +21,9 @@ install_cli() {
       return 0 ;;
   esac
   [ "$#" -le 2 ] || fail 'Use bash install.sh [DONO/REPOSITORIO [REF]].'
-  [ "$(uname -s)" = Darwin ] || fail 'Este instalador é para macOS.'
-  [ "$(id -u)" != 0 ] || fail 'Execute sem sudo, com seu usuário do Mac.'
+  host=$(uname -s)
+  [ "$host" = Darwin ] || [ "$host" = Linux ] || fail 'Este instalador é para macOS e Linux.'
+  [ "$(id -u)" != 0 ] || fail 'Execute sem sudo, com seu usuário.'
   repo=${1:-}
   ref=${2:-main}
   if [ -z "$repo" ]; then
@@ -60,13 +61,13 @@ install_cli() {
   else
     cat "$source_file" > "$temp"
   fi
-  local digest=136a46f209fbfc5b9ebe8bc23490095ebc1d156de6345f9d0f742c3cbe1d0327
+  local digest=411ca7cad11c02f591852e7c75799fca3fccb4545e5f20fe0278e1d0eb9e5e99
   if [ "$(sha256 < "$temp")" != "$digest" ] || ! /bin/bash -n "$temp"; then
     fail 'SHA-256 ou sintaxe inválida. Use install.sh e runnerbay.sh da mesma revisão.'
   fi
   chmod 0755 "$temp"
 
-  shell_name=${SHELL:-/bin/zsh}
+  if [ "$host" = Linux ]; then shell_name=${SHELL:-/bin/bash}; else shell_name=${SHELL:-/bin/zsh}; fi
   shell_name=${shell_name##*/}
   profile=''
   update_path=no
@@ -77,7 +78,8 @@ install_cli() {
         zsh) profile=${ZDOTDIR:-$HOME}/.zshrc ;;
         bash)
           profile=$HOME/.bash_profile
-          if [ ! -f "$profile" ]; then
+          if [ "$host" = Linux ]; then profile=$HOME/.bashrc
+          elif [ ! -f "$profile" ]; then
             if [ -f "$HOME/.bash_login" ]; then profile=$HOME/.bash_login
             elif [ -f "$HOME/.profile" ]; then profile=$HOME/.profile
             fi

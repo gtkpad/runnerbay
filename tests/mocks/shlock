@@ -1,0 +1,6 @@
+#!/bin/bash
+# Fora do Mac, reproduz shlock -p PID -f ARQUIVO.
+if [ -x /usr/bin/shlock ]; then exec /usr/bin/shlock "$@"; fi
+[ "$1" = -p ] && [ "$3" = -f ] || exit 1
+if [ -e "$4" ] && kill -0 "$(cat "$4")" 2>/dev/null; then exit 1; fi
+echo "$2" > "$4"

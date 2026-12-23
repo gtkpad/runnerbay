@@ -5,6 +5,8 @@ tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp MOCK=$tmp PATH="$PWD/tests/mocks:$PATH"
+export HOST_OS=Darwin HOST_ARCH=arm64
+system=$(/usr/bin/uname -s)
 unset GH_TOKEN GITHUB_TOKEN
 source src/cli.sh
 source src/inventory.sh
@@ -15,6 +17,12 @@ reject() { if bash runnerbay.sh "$@" >"$tmp/out" 2>&1; then exit 1; fi; }
 reject register --os macos --mode native --todos
 reject install --os macos --mode native
 reject register --os windows --mode native a/b
+reject register --os linux --mode native a/b
+grep -q 'Combinação incompatível' "$tmp/out"
+HOST_OS=Linux reject register --os macos --mode native a/b
+grep -q 'exige um Mac' "$tmp/out"
+HOST_OS=Linux reject install a/b --os linux --mode native
+grep -q 'ainda não está disponível em host Linux' "$tmp/out"
 [ ! -e "$tmp/calls" ]
 
 # Verifica o conteúdo gerado sem chamar sudo ou instalar arquivos no sistema.
@@ -27,12 +35,22 @@ done
 for part in PLIST RULES; do
   sed -n "/<<$part$/,/^$part$/p" "$provider_file" | sed '1d;$d;s/\$base/\/Library\/RunnerBay\/22/g;s/\$unit/org.runnerbay.22/g;s/\$user/rb22/g;s/\$4/501/g;s@\$plist@/Library/LaunchDaemons/org.runnerbay.22.plist@g' > "$tmp/$part"
 done
-/usr/bin/plutil -lint "$tmp/PLIST"
-/usr/sbin/visudo -cf - < "$tmp/RULES"
+if [ "$system" = Darwin ]; then
+  /usr/bin/plutil -lint "$tmp/PLIST"
+else
+  echo 'Pulado fora do Mac: plutil e native_check. A limpeza roda com find -xdev no lugar de -x.'
+  native_check() { :; }
+fi
+if [ -x /usr/sbin/visudo ]; then
+  /usr/sbin/visudo -cf - < "$tmp/RULES"
+else
+  echo 'Pulado sem sudo instalado: visudo.'
+fi
 work=$tmp/data/runner/_work/b/b
 mkdir -p "$work" "$tmp/outside"
 touch "$work/.dirty" "$tmp/outside/keep"
 ln -s "$tmp/outside" "$work/link"
+if [ "$system" != Darwin ]; then sed 's/find -x \./find . -xdev/' "$tmp/CLEAN" > "$tmp/gnu"; mv "$tmp/gnu" "$tmp/CLEAN"; fi
 GITHUB_REPOSITORY=a/b bash "$tmp/CLEAN"
 [ ! -e "$work/.dirty" ] && [ ! -L "$work/link" ] || exit 1
 rmdir "$work"

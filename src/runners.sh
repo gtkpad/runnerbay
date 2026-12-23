@@ -1,11 +1,16 @@
 capacity() {
-  local disk ram path
+  local disk ram path memory
   case "$provider" in
-    native|linux|docker) disk=8; ram=4 ;;
+    native|systemd|linux|docker) disk=8; ram=4 ;;
     macos) disk=80; ram=12 ;;
     windows) disk=96; ram=12 ;;
   esac
-  [ "$(sysctl -n hw.memsize)" -ge "$((ram*1073741824))" ] || fail "RAM mínima: $ram GiB."
+  if [ "$host" = linux ]; then
+    memory=$(($(awk '/^MemTotal:/ {print $2}' /proc/meminfo)*1024))
+  else
+    memory=$(sysctl -n hw.memsize)
+  fi
+  [ "$memory" -ge "$((ram*1073741824))" ] || fail "RAM mínima: $ram GiB."
   local storage=$HOME
   if [ "$provider" = macos ]; then storage=${TART_HOME:-$HOME}; fi
   for path in "$storage" "${TMPDIR:-/tmp}"; do
@@ -26,6 +31,7 @@ prepare() {
 }
 
 power_state() {
+  provider_ready
   "$provider"_power
   case "$power" in running|stopped|absent) ;; *) fail "Estado desconhecido: $power";; esac
 }

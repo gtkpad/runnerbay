@@ -3,16 +3,31 @@ lock() {
   [ ! -L "$root" ] || fail 'Inventário é um link.'
   mkdir -p "$root"
   chmod 700 "$root"
+  if [ "$host" = linux ]; then
+    exec 9>>"$root/lock"
+    flock -n 9 || fail 'Outra operação em execução.'
+    return
+  fi
   shlock -p "$$" -f "$root/lock" || fail 'Outra operação em execução.'
   trap 'rm -f "$root/lock"' EXIT
 }
 
 resolve_provider() {
-  case "$mode:$os" in
-    native:macos) provider=native ;;
-    container:linux) provider=docker ;;
-    vm:linux|vm:macos|vm:windows) provider=$os ;;
+  case "$host:$mode:$os" in
+    linux:*:macos) fail 'Runner macOS exige um Mac como host.' ;;
+    linux:*:windows) fail 'Runner Windows ainda não é suportado em host Linux.' ;;
+    linux:native:linux) provider=systemd ;;
+    macos:native:macos) provider=native ;;
+    *:container:linux) provider=docker ;;
+    *:vm:linux|*:vm:macos|*:vm:windows) provider=$os ;;
     *) fail "Combinação incompatível: $os / $mode" ;;
+  esac
+}
+
+# Retire daqui cada provedor que passar a funcionar em host Linux.
+provider_ready() {
+  case "$host:$provider" in
+    linux:linux|linux:docker|linux:systemd) fail "O modo $mode ainda não está disponível em host Linux." ;;
   esac
 }
 
@@ -36,6 +51,16 @@ identity() {
     runner_name=$machine
     label=runnerbay-$os-$mode-arm64
     file=$root/$os-$mode-$repo_id.json
+  fi
+  if [ "$host" = linux ]; then
+    label=runnerbay-linux-$host_arch
+    runner_name=runnerbay-linux-$repo_id
+    if [ "$mode" != vm ]; then
+      label=runnerbay-linux-$mode-$host_arch
+      runner_name=$label-$repo_id
+    fi
+    machine=$runner_name
+    if [ "$shared" = 1 ]; then machine=runnerbay-linux-user-$owner_id; fi
   fi
 }
 

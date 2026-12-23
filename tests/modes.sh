@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp PATH="$PWD/tests/mocks:$PATH" MOCK=$tmp
+export HOST_OS=Darwin HOST_ARCH=arm64
 unset GH_TOKEN GITHUB_TOKEN
 cli=$PWD/runnerbay.sh
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "Sucesso inesperado: $*"; exit 1; fi; }
@@ -12,6 +13,10 @@ reject "$cli" register --ajustar --os linux,linux --mode container
 reject "$cli" register --ajustar --os macos,macos --mode native
 reject "$cli" install --os windows --mode container
 reject "$cli" register a/b --mode container --compartilhar
+for args in 'doctor --mode container' 'register a/b --mode container' 'install --mode container'; do
+  HOST_OS=Linux HOST_ARCH=x86_64 reject "$cli" $args
+  grep -q 'ainda não está disponível em host Linux' "$tmp/out"
+done
 [ ! -e "$tmp/calls" ]
 touch "$tmp/removed"
 "$cli" doctor --os linux --mode container

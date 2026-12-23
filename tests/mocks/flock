@@ -1,0 +1,9 @@
+#!/bin/bash
+# No Mac, aplica flock(2) ao mesmo descritor pelo Python.
+if [ -x /usr/bin/flock ]; then exec /usr/bin/flock "$@"; fi
+[ "$#" = 2 ] && [ "$1" = -n ] || exit 1
+exec python3 -I -c 'import fcntl, sys
+try:
+    fcntl.flock(int(sys.argv[1]), fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(1)' "$2"

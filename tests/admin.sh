@@ -69,6 +69,32 @@ if sudo -n grep -q fake-secret "$base/data/runner/args"; then exit 1; fi
 refuse 'Já existe um registro' configure "$sha"
 if sudo -n "$base/control" identity >"$tmp/out" 2>&1; then echo 'O controle aceitou o root.'; exit 1; fi
 
+# Workspace de uma VM: o job deixou arquivos do root e pastas sem permissão.
+source src/providers/linux.sh
+guest() { sudo -n "$@"; }
+user=gha22
+sudo -n useradd --create-home "$user"
+linux_hook
+hook=/usr/local/lib/runnerbay/workspace
+work=/home/$user/actions-runner/_work/b/b
+sudo -n mkdir -p "$work/root/dist" "$work/readonly" /var/tmp/outside
+sudo -n touch "$work/root/dist/file" "$work/readonly/file" /var/tmp/outside/keep
+sudo -n ln -s /var/tmp/outside "$work/link"
+sudo -n chown -R "$user:" "$work/readonly"
+sudo -n chmod 500 "$work/readonly"
+sudo -n chmod 755 "/home/$user"
+as_job() { sudo -n runuser -u "$user" -- env GITHUB_REPOSITORY="$1" "$hook"; }
+as_job a/b
+sudo -n runuser -u "$user" -- rm -r "$work/root" "$work/readonly" "$work/link"
+[ "$(stat -c %U /var/tmp/outside /var/tmp/outside/keep | sort -u)" = root ]
+sudo -n rmdir "$work"
+sudo -n ln -s /var/tmp/outside "$work"
+for name in a/b a/.. 'a/b;id' b; do
+  if as_job "$name" >"$tmp/out" 2>&1; then echo "Aceito: $name"; exit 1; fi
+done
+[ "$(stat -c %U /var/tmp/outside)" = root ]
+if sudo -n runuser -u "$user" -- sudo -n true 2>"$tmp/out"; then echo 'O runner da VM ganhou sudo.'; exit 1; fi
+
 # Sem a permissão ampla do teste, o operador só alcança os controles deste serviço.
 sudo -n mv /etc/sudoers.d/ci /var/tmp/ci
 systemd_control identity >"$tmp/out"

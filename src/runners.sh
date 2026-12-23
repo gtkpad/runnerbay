@@ -26,7 +26,7 @@ capacity() {
 prepare() {
   capacity
   case "$provider" in
-    linux) start_orb ;;
+    linux) "$vm"_install ;;
     native|systemd) "$provider"_check ;;
     docker) docker_install ;;
     macos|windows)
@@ -67,13 +67,13 @@ setup_repo() {
     [ -z "$saved$remote" ] || fail "Registro órfão: $repo"
   fi
   if [ "$provider" = linux ]; then
-    local alternate=gha-user-$owner_id names
-    if [ "$shared" = 1 ]; then alternate=gha-repo-$repo_id; fi
-    names=$(orb list -f json | jq -er 'map(.name)|join(",")')
+    local alternate names
+    alternate=$(shared=$((1-shared)); identity; echo "$machine")
+    names=$("$vm"_list | jq -er 'map(.name)|join(",")')
     if [[ ",$names," == *",$alternate,"* && -z "$saved" ]]; then
       [ "$shared" = 0 ] && [ -z "$remote" ] || fail 'Possível instalação em outro modo.'
-      [ "$(orb list -f json | jq -r --arg m "$alternate" '.[]|select(.name==$m)|.state')" = running ] &&
-        orb -m "$alternate" -u root test ! -e "$dir" || fail 'Confira a instalação compartilhada antes de prosseguir.'
+      [ "$("$vm"_list | jq -r --arg m "$alternate" '.[]|select(.name==$m)|.state')" = running ] &&
+        "$vm"_exec "$alternate" root test ! -e "$dir" || fail 'Confira a instalação compartilhada antes de prosseguir.'
     fi
   elif [ "$mode" = vm ]; then
     exclusive

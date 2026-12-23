@@ -13,7 +13,7 @@ version=$(<VERSION)
 tmp=$(mktemp -d .runnerbay-build.XXXXXXXX)
 trap 'rm -f "$tmp/runnerbay.sh" "$tmp/install.sh"; rmdir "$tmp"' EXIT
 {
-  cat src/{cli,skill,github,inventory,runners}.sh src/providers/{orbstack,utm,tart,docker,native,systemd}.sh
+  cat src/{cli,skill,github,inventory,runners}.sh src/providers/{linux,orbstack,utm,tart,docker,native,systemd}.sh
   echo "skill_guide() { cat <<'GUIDE'"
   cat src/guide.md
   printf 'GUIDE\n}\n'

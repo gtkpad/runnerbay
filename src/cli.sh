@@ -13,7 +13,7 @@ sha256() {
 }
 detect_host() {
   case "$(uname -s)" in
-    Darwin) host=macos ;;
+    Darwin) host=macos; vm=orbstack ;;
     Linux) host=linux ;;
     *) fail 'Execute no Mac ou no Linux.' ;;
   esac

@@ -13,7 +13,7 @@ sha256() {
 }
 detect_host() {
   case "$(uname -s)" in
-    Darwin) host=macos ;;
+    Darwin) host=macos; vm=orbstack ;;
     Linux) host=linux ;;
     *) fail 'Execute no Mac ou no Linux.' ;;
   esac
@@ -559,7 +559,7 @@ capacity() {
 prepare() {
   capacity
   case "$provider" in
-    linux) start_orb ;;
+    linux) "$vm"_install ;;
     native|systemd) "$provider"_check ;;
     docker) docker_install ;;
     macos|windows)
@@ -600,13 +600,13 @@ setup_repo() {
     [ -z "$saved$remote" ] || fail "Registro órfão: $repo"
   fi
   if [ "$provider" = linux ]; then
-    local alternate=gha-user-$owner_id names
-    if [ "$shared" = 1 ]; then alternate=gha-repo-$repo_id; fi
-    names=$(orb list -f json | jq -er 'map(.name)|join(",")')
+    local alternate names
+    alternate=$(shared=$((1-shared)); identity; echo "$machine")
+    names=$("$vm"_list | jq -er 'map(.name)|join(",")')
     if [[ ",$names," == *",$alternate,"* && -z "$saved" ]]; then
       [ "$shared" = 0 ] && [ -z "$remote" ] || fail 'Possível instalação em outro modo.'
-      [ "$(orb list -f json | jq -r --arg m "$alternate" '.[]|select(.name==$m)|.state')" = running ] &&
-        orb -m "$alternate" -u root test ! -e "$dir" || fail 'Confira a instalação compartilhada antes de prosseguir.'
+      [ "$("$vm"_list | jq -r --arg m "$alternate" '.[]|select(.name==$m)|.state')" = running ] &&
+        "$vm"_exec "$alternate" root test ! -e "$dir" || fail 'Confira a instalação compartilhada antes de prosseguir.'
     fi
   elif [ "$mode" = vm ]; then
     exclusive
@@ -751,31 +751,14 @@ exclusive() {
     [ -z "$listing" ] || fail "Outra VM UTM ativa: $listing"
   fi
 }
-guest() { orb -m "$machine" -u root "$@"; }
-start_orb() {
-  if ! command -v orb >/dev/null 2>&1; then
-    if [ ! -d /Applications/OrbStack.app ] && [ ! -d "$HOME/Applications/OrbStack.app" ]; then
-      need_brew
-      log 'Instalando OrbStack pelo Homebrew'
-      brew install --cask orbstack
-    fi
-    log 'Conclua a abertura inicial do OrbStack no Mac se for solicitado'
-    open -a OrbStack
-    for ((i=0; i<120; i++)); do
-      if command -v orb >/dev/null 2>&1; then break; fi
-      sleep 1
-    done
-    command -v orb >/dev/null 2>&1 || fail 'Conclua a configuração do OrbStack e execute novamente.'
-  fi
-  orb start
-}
+guest() { "$vm"_exec "$machine" root "$@"; }
 linux_prepare() {
   if [ "$power" = absent ]; then
-    orb create --isolated ubuntu:noble "$machine"
-    guest bash -c 'set -C; printf "%s\n" "$1" > /etc/orb-actions-owner' _ "$scope"
+    "$vm"_create
   elif [ "$power" = stopped ]; then
-    orb start "$machine"
+    "$vm"_start
   fi
+  "$vm"_ready
   linux_verify
   guest bash -s <<'LINUX'
 set -euo pipefail
@@ -806,7 +789,7 @@ REPO
   docker compose version
   docker buildx version
   docker run --rm hello-world >/dev/null || {
-    echo 'Falha no teste do Docker. Confira a rede, o Docker Hub e a versão do OrbStack (2.2.2 ou mais recente).' >&2
+    echo 'Falha no teste do Docker. Confira a rede, o Docker Hub e, no Mac, a versão do OrbStack (2.2.2 ou mais recente).' >&2
     exit 1
   }
   touch /var/lib/orb-actions-ready-v1
@@ -881,15 +864,15 @@ LINUX
     log "Registrando $repo pelo GitHub CLI"
     # shellcheck disable=SC2016
     token |
-      orb -m "$machine" -u "$user" bash -c '
+      "$vm"_exec "$machine" "$user" bash -c '
         set +x
         set -euo pipefail
         cd "$1"
         IFS= read -r ACTIONS_RUNNER_INPUT_TOKEN || [ -n "${ACTIONS_RUNNER_INPUT_TOKEN:-}" ]
         [ -n "$ACTIONS_RUNNER_INPUT_TOKEN" ] && [ "$ACTIONS_RUNNER_INPUT_TOKEN" != null ] || exit 1
         export ACTIONS_RUNNER_INPUT_TOKEN
-        exec ./config.sh --unattended --url "https://github.com/$2" --name "$3" --labels orbstack --work _work
-      ' _ "$dir" "$repo" "$runner_name"
+        exec ./config.sh --unattended --url "https://github.com/$2" --name "$3" --labels "$4" --work _work
+      ' _ "$dir" "$repo" "$runner_name" "$label"
   fi
   linux_identity
   confirm_remote
@@ -928,17 +911,17 @@ LINUX
 }
 linux_power() {
   local listing
-  orb status >/dev/null || fail 'OrbStack indisponível.'
-  listing=$(orb list -f json) || fail 'Falha ao listar máquinas OrbStack.'
+  "$vm"_check
+  listing=$("$vm"_list)
   power=$(jq -er --arg m "$machine" '
-    if type!="array" then error("lista") else map(select(.name==$m)) end |
+    map(select(.name==$m)) |
     if length==0 then "absent"
-    elif length==1 and .[0].config.isolated and .[0].image.distro=="ubuntu" and .[0].image.version=="noble"
-    then .[0].state else error("VM incompatível") end' <<<"$listing")
+    elif length==1 and .[0].compatible then .[0].state
+    else error("VM incompatível") end' <<<"$listing")
 }
 
 linux_verify() {
-  [ "$(guest cat /etc/orb-actions-owner)" = "$scope" ] || fail "Propriedade inválida: $machine"
+  [ "$("$vm"_owner)" = "$scope" ] || fail "Propriedade inválida: $machine"
   case "$(guest dpkg --print-architecture):$(uname -m)" in
     arm64:arm64) arch=arm64 ;;
     amd64:x86_64) arch=x64 ;;
@@ -960,8 +943,46 @@ linux_service() {
   service=${service:-unknown}
 }
 linux_logs() { guest journalctl -u "$unit" -n 40 --no-pager; }
-linux_start() { orb start "$machine"; }
-linux_stop() { orb stop "$machine"; }
+linux_start() { "$vm"_start; "$vm"_ready; }
+linux_stop() { "$vm"_stop; }
+start_orb() {
+  if ! command -v orb >/dev/null 2>&1; then
+    if [ ! -d /Applications/OrbStack.app ] && [ ! -d "$HOME/Applications/OrbStack.app" ]; then
+      need_brew
+      log 'Instalando OrbStack pelo Homebrew'
+      brew install --cask orbstack
+    fi
+    log 'Conclua a abertura inicial do OrbStack no Mac se for solicitado'
+    open -a OrbStack
+    for ((i=0; i<120; i++)); do
+      if command -v orb >/dev/null 2>&1; then break; fi
+      sleep 1
+    done
+    command -v orb >/dev/null 2>&1 || fail 'Conclua a configuração do OrbStack e execute novamente.'
+  fi
+  orb start
+}
+orbstack_install() { start_orb; }
+orbstack_check() { orb status >/dev/null || fail 'OrbStack indisponível.'; }
+orbstack_list() {
+  local listing
+  listing=$(orb list -f json) || fail 'Falha ao listar máquinas OrbStack.'
+  jq 'if type!="array" then error("lista") else map({name, state,
+    compatible: (.config.isolated and .image.distro=="ubuntu" and .image.version=="noble")}) end' <<<"$listing"
+}
+orbstack_exec() {
+  local name=$1 account=$2
+  shift 2
+  orb -m "$name" -u "$account" "$@"
+}
+orbstack_create() {
+  orb create --isolated ubuntu:noble "$machine"
+  guest bash -c 'set -C; printf "%s\n" "$1" > /etc/orb-actions-owner' _ "$scope"
+}
+orbstack_owner() { guest cat /etc/orb-actions-owner; }
+orbstack_ready() { :; }
+orbstack_start() { orb start "$machine"; }
+orbstack_stop() { orb stop "$machine"; }
 windows_install() {
   if ! command -v utmctl >/dev/null; then need_brew; brew install --cask utm; fi
   utmctl exec --help | grep -q -- '--input' || fail 'UTM sem suporte a stdin.'

@@ -1,4 +1,3 @@
-guest() { orb -m "$machine" -u root "$@"; }
 start_orb() {
   if ! command -v orb >/dev/null 2>&1; then
     if [ ! -d /Applications/OrbStack.app ] && [ ! -d "$HOME/Applications/OrbStack.app" ]; then
@@ -16,196 +15,24 @@ start_orb() {
   fi
   orb start
 }
-linux_prepare() {
-  if [ "$power" = absent ]; then
-    orb create --isolated ubuntu:noble "$machine"
-    guest bash -c 'set -C; printf "%s\n" "$1" > /etc/orb-actions-owner' _ "$scope"
-  elif [ "$power" = stopped ]; then
-    orb start "$machine"
-  fi
-  linux_verify
-  guest bash -s <<'LINUX'
-set -euo pipefail
-cd /
-[ ! -d /mnt/mac/Users ] || { echo 'Compartilhamento com o Mac encontrado. Verifique o isolamento.' >&2; exit 1; }
-export DEBIAN_FRONTEND=noninteractive
-if [ ! -f /var/lib/orb-actions-ready-v1 ]; then
-  echo 'Preparando Git, Python, compiladores, Docker Engine, Compose e Buildx...'
-  apt() { apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=180 -q "$@"; }
-  apt update
-  apt install -y --no-install-recommends ca-certificates curl git git-lfs jq tar gzip unzip zip \
-    openssh-client build-essential python3 python3-venv python3-pip libicu74 libssl3t64 \
-    libkrb5-3 zlib1g liblttng-ust1t64 libunwind8 rsync
-  install -dm0755 /etc/apt/keyrings
-  curl -fsSL --retry 3 https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-  chmod 0644 /etc/apt/keyrings/docker.asc
-  cat > /etc/apt/sources.list.d/docker.sources <<REPO
-Types: deb
-URIs: https://download.docker.com/linux/ubuntu
-Suites: noble
-Components: stable
-Architectures: $(dpkg --print-architecture)
-Signed-By: /etc/apt/keyrings/docker.asc
-REPO
-  apt update
-  apt install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-  systemctl enable --now docker.service
-  docker compose version
-  docker buildx version
-  docker run --rm hello-world >/dev/null || {
-    echo 'Falha no teste do Docker. Confira a rede, o Docker Hub e a versão do OrbStack (2.2.2 ou mais recente).' >&2
-    exit 1
-  }
-  touch /var/lib/orb-actions-ready-v1
-else
-  systemctl start docker.service
-  docker info >/dev/null
-fi
-LINUX
-}
-
-linux_register() {
-  local state unit
-  state=$(guest bash -s -- "$user" "$dir" <<'LINUX'
-set -euo pipefail
-user=$1; dir=$2
-cd /
-if ! id "$user" >/dev/null 2>&1; then
-  useradd --create-home --shell /bin/bash --groups docker "$user"
-fi
-[ "$(getent passwd "$user" | cut -d: -f6)" = "/home/$user" ]
-runuser -u "$user" -- docker info >/dev/null
-[ ! -L "$dir" ]
-if [ -s "$dir/.runner" ]; then echo registered
-elif [ -e "$dir/.credentials" ] || [ -e "$dir/.service" ]; then exit 1
-else echo new; fi
-LINUX
-)
-  if [ "$state" = registered ]; then
-    linux_identity
-    reconcile
-    if [ -z "$remote" ]; then
-      if guest test -s "$dir/.service"; then linux_service; fi
-      guest bash -s -- "$dir" <<'LINUX'
-set -eu
-cd "$1"
-if [ -s .service ]; then
-  unit=$(cat .service)
-  [[ "$unit" =~ ^actions\.runner\.[a-zA-Z0-9_.-]+\.service$ ]]
-  systemctl stop "$unit"
-fi
-backup=$(mktemp -d .previous.XXXXXXXX)
-for file in .runner .credentials .credentials_rsaparams; do
-  if [ -e "$file" ]; then mv "$file" "$backup/"; fi
-done
-LINUX
-      state=recover
-    fi
-  elif [ "$state" != new ] || [ -n "$remote$saved" ]; then
-    fail 'Conflito de registro.'
-  fi
-  if [ "$state" = new ]; then
-    release_for linux "$arch" tar.gz
-    guest bash -s -- "$user" "$dir" "$version" "$arch" "${sha#sha256:}" <<'LINUX'
-set -euo pipefail
-user=$1; dir=$2; version=$3; arch=$4; checksum=$5
-archive=actions-runner-linux-$arch-${version#v}.tar.gz
-install -d -m 0700 /var/cache/orb-actions
-cd /var/cache/orb-actions
-if ! echo "$checksum  $archive" | sha256sum --check --status 2>/dev/null; then
-  part=$(mktemp .download.XXXXXXXX)
-  trap 'rm -f "$part"' EXIT
-  curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
-    "https://github.com/actions/runner/releases/download/$version/$archive" -o "$part"
-  echo "$checksum  $part" | sha256sum --check
-  mv "$part" "$archive"
-fi
-install -d -m 0700 -o "$user" -g "$(id -gn "$user")" "$dir"
-runuser -u "$user" -- tar -xzf - -C "$dir" < "$archive"
-LINUX
-  fi
-  if [ "$state" != registered ]; then
-    log "Registrando $repo pelo GitHub CLI"
-    # shellcheck disable=SC2016
-    token |
-      orb -m "$machine" -u "$user" bash -c '
-        set +x
-        set -euo pipefail
-        cd "$1"
-        IFS= read -r ACTIONS_RUNNER_INPUT_TOKEN || [ -n "${ACTIONS_RUNNER_INPUT_TOKEN:-}" ]
-        [ -n "$ACTIONS_RUNNER_INPUT_TOKEN" ] && [ "$ACTIONS_RUNNER_INPUT_TOKEN" != null ] || exit 1
-        export ACTIONS_RUNNER_INPUT_TOKEN
-        exec ./config.sh --unattended --url "https://github.com/$2" --name "$3" --labels orbstack --work _work
-      ' _ "$dir" "$repo" "$runner_name"
-  fi
-  linux_identity
-  confirm_remote
-  save
-  if guest test -s "$dir/.service"; then linux_service; fi
-  guest bash -s -- "$user" "$dir" <<'LINUX'
-set -euo pipefail
-cd "$2"
-if [ ! -s .service ]; then ./svc.sh install "$1"; fi
-unit=$(cat .service)
-[[ "$unit" =~ ^actions\.runner\.[a-zA-Z0-9_.-]+\.service$ ]]
-[ "$(systemctl show "$unit" -p User --value)" = "$1" ]
-[ "$(systemctl show "$unit" -p WorkingDirectory --value)" = "$2" ]
-dropin=/etc/systemd/system/$unit.d
-install -d -m 0755 "$dropin"
-tmp=$(mktemp "$dropin/.runnerbay.XXXXXXXX")
-trap 'rm -f "$tmp"' EXIT
-cat > "$tmp" <<'POLICY'
-[Unit]
-StartLimitIntervalSec=120
-StartLimitBurst=5
-
-[Service]
-Restart=always
-RestartSec=5
-KillMode=control-group
-POLICY
-chmod 0644 "$tmp"
-mv -f "$tmp" "$dropin/runnerbay-recovery.conf"
-systemctl daemon-reload
-[ "$(systemctl show "$unit" -p Restart --value)" = always ]
-[ "$(systemctl show "$unit" -p KillMode --value)" = control-group ]
-systemctl enable --now "$unit"
-systemctl is-active --quiet "$unit"
-LINUX
-}
-linux_power() {
+orbstack_install() { start_orb; }
+orbstack_check() { orb status >/dev/null || fail 'OrbStack indisponível.'; }
+orbstack_list() {
   local listing
-  orb status >/dev/null || fail 'OrbStack indisponível.'
   listing=$(orb list -f json) || fail 'Falha ao listar máquinas OrbStack.'
-  power=$(jq -er --arg m "$machine" '
-    if type!="array" then error("lista") else map(select(.name==$m)) end |
-    if length==0 then "absent"
-    elif length==1 and .[0].config.isolated and .[0].image.distro=="ubuntu" and .[0].image.version=="noble"
-    then .[0].state else error("VM incompatível") end' <<<"$listing")
+  jq 'if type!="array" then error("lista") else map({name, state,
+    compatible: (.config.isolated and .image.distro=="ubuntu" and .image.version=="noble")}) end' <<<"$listing"
 }
-
-linux_verify() {
-  [ "$(guest cat /etc/orb-actions-owner)" = "$scope" ] || fail "Propriedade inválida: $machine"
-  case "$(guest dpkg --print-architecture):$(uname -m)" in
-    arm64:arm64) arch=arm64 ;;
-    amd64:x86_64) arch=x64 ;;
-    *) fail 'Arquitetura Linux incompatível.' ;;
-  esac
+orbstack_exec() {
+  local name=$1 account=$2
+  shift 2
+  orb -m "$name" -u "$account" "$@"
 }
-
-linux_identity() {
-  runner_id=$(guest jq -er --arg n "$runner_name" --arg url "https://github.com/$repo" \
-    'select(.agentName==$n and .gitHubUrl==$url) | .agentId' "$dir/.runner")
+orbstack_create() {
+  orb create --isolated ubuntu:noble "$machine"
+  guest bash -c 'set -C; printf "%s\n" "$1" > /etc/orb-actions-owner' _ "$scope"
 }
-
-linux_service() {
-  unit=$(guest cat "$dir/.service")
-  [[ "$unit" =~ ^actions\.runner\.[a-zA-Z0-9_.-]+\.service$ ]] || fail 'Serviço inválido.'
-  [ "$(guest systemctl show "$unit" -p User --value)" = "$user" ] || fail 'Usuário de serviço divergente.'
-  [ "$(guest systemctl show "$unit" -p WorkingDirectory --value)" = "$dir" ] || fail 'Diretório de serviço divergente.'
-  service=$(guest systemctl is-active "$unit" || true)
-  service=${service:-unknown}
-}
-linux_logs() { guest journalctl -u "$unit" -n 40 --no-pager; }
-linux_start() { orb start "$machine"; }
-linux_stop() { orb stop "$machine"; }
+orbstack_owner() { guest cat /etc/orb-actions-owner; }
+orbstack_ready() { :; }
+orbstack_start() { orb start "$machine"; }
+orbstack_stop() { orb stop "$machine"; }

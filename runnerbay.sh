@@ -588,7 +588,8 @@ setup_repo() {
   lookup
   power_state
   if [ "$power" = absent ]; then
-    [ -z "$saved$remote" ] || fail "Registro órfão: $repo"
+    [ -z "$saved" ] || fail "Registro órfão: $repo"
+    [ -z "$remote" ] || fail "Registro órfão: $repo. O runner $runner_name existe no GitHub, mas não neste host. Remova-o em Settings → Actions → Runners e registre de novo."
   fi
   if [ "$provider" = linux ]; then
     local alternate names
@@ -820,6 +821,8 @@ auto_run() {
   need_apt gh jq
   umask 077
   mkdir -p "$state"
+  exec 8>>"$state/lock"
+  flock -n 8 || fail 'A partida sob demanda já está em execução.'
   rm -f "$state"/*.idle "$state"/*.retry "$state"/*.cache
   trap 'exit 0' TERM INT
   while :; do
@@ -833,7 +836,8 @@ auto_run() {
       output=$(set -e; auto_check "$entry" 2>&1)
       result=$?
       set -e
-      if [ "$result" != 0 ]; then
+      # Uma operação manual em curso termina logo, então o próximo ciclo já tenta de novo.
+      if [ "$result" != 0 ] && [[ "$output" != *'Outra operação em execução.'* ]]; then
         echo "$((now+300))" > "$state/$key.retry"
         output="$output Nova tentativa em 5 minutos."
       fi
@@ -907,6 +911,10 @@ auto_list() {
       [ "$code" = 304 ] || fail "Consulta à fila de $repo falhou (HTTP ${code:-sem resposta})."
     fi
     read -r total rows <<<"$(tail -n 1 "$cache")"
+    if ! [[ "$total" =~ ^[0-9]+$ ]]; then
+      rm -f "$cache"
+      fail "Resposta inválida na fila de $repo."
+    fi
     ids="$ids${rows:+ $rows}"
     [ "$total" -gt "$((page*100))" ] || return 0
     page=$((page+1))

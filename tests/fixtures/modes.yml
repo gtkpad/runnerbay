@@ -22,5 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: docker://alpine
+  root:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get install -y jq
   previous:
     runs-on: orbstack

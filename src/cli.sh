@@ -8,6 +8,9 @@ export GH_HOST=github.com
 unset GH_DEBUG ORBENV
 fail() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
 log() { printf '\n→ %s\n' "$*"; }
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+}
 need_brew() {
   command -v brew >/dev/null 2>&1 || fail 'Para instalar ferramentas ausentes, instale o Homebrew em https://brew.sh ou instale gh e OrbStack diretamente.'
 }

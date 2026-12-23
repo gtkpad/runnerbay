@@ -1,6 +1,6 @@
 ---
 name: runnerbay
-description: Gerencia runners privados do GitHub Actions com RunnerBay no Mac. Use para registrar, diagnosticar ou controlar runners e ajustar runs-on. Use for RunnerBay self-hosted runner setup, troubleshooting and workflow routing on macOS, Linux or Windows.
+description: Gerencia runners privados do GitHub Actions com RunnerBay em host Mac ou Linux. Use para registrar, diagnosticar ou controlar runners e ajustar runs-on. Use for RunnerBay self-hosted runner setup, troubleshooting and workflow routing on macOS, Linux or Windows.
 ---
 
 Confira se `runnerbay --help` lista o subcomando `skill`. Se a CLI ou o

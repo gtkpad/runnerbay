@@ -27,6 +27,8 @@ Após o build, execute as quatro suítes com um usuário comum. O CI repete no m
 - `bash tests/modes.sh` simula Docker nos dois hosts, coexistência, rejeição de configurações inseguras e, por `tests/auto.sh`, a partida sob demanda.
 - `bash tests/native.sh` testa controles simulados, plist, unidade do systemd, regras de sudo e limpeza do workspace.
 
+No Debian 13, o CI também executa `tests/admin.sh`, que roda a etapa de root do modo `native` com contas e sudo reais. Use apenas em container descartável.
+
 Estenda as suítes relevantes com casos positivos e negativos. Para workflows, inclua arquivos com edições locais. Preserve a compatibilidade dos registros antigos. Ao mudar a base do container, valide a imagem final local com Trivy e rode um job com as ferramentas do projeto. Cubra mudança de visibilidade, todos os projetos inventariados da máquina compartilhada e falhas de carga do serviço. Bloqueie operações ambíguas antes de alterar recursos.
 
 ## Segurança e entrega

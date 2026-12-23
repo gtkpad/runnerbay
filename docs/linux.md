@@ -23,7 +23,7 @@ O usuário do runner não tem `sudo` em nenhum modo. Na VM, o job obtém root po
 | Modo | `runs-on` | Nome no GitHub | Recurso no host |
 | --- | --- | --- | --- |
 | `container` | `runnerbay-linux-container-x64` | `runnerbay-linux-container-x64-ID` | Container de mesmo nome |
-| `vm` | `runnerbay-linux-x64` | `runnerbay-linux-ID` | VM de mesmo nome ou `runnerbay-linux-user-DONO`, se compartilhada |
+| `vm` | `runnerbay-linux-x64` | `runnerbay-linux-x64-ID` | VM de mesmo nome ou `runnerbay-linux-user-DONO`, se compartilhada |
 | `native` | `runnerbay-linux-native-x64` | `runnerbay-linux-native-x64-ID` | Conta `rbID` e serviço `runnerbay-ID.service` |
 
 Somente os runners em `vm` recebem também as etiquetas padrão do GitHub, como `self-hosted`.
@@ -136,7 +136,7 @@ Use apenas repositórios privados com código revisado. Os três ambientes persi
 
 - **Container** — Usa o kernel do host. Uma falha do kernel explorada por um job atinge o host. O job roda com UID 1001, sem capacidades, elevação, volumes ou socket Docker.
 - **VM** — Tem kernel próprio e é o modo mais isolado. O job controla o Docker da VM e, por ele, a VM inteira. Compartilhe a VM só entre projetos de confiança.
-- **Native** — Usa o kernel, a rede e os arquivos legíveis do host. O serviço não vê `/home`, só grava em `/var/lib/runnerbay/ID/data` e em um `/tmp` próprio e não eleva privilégios.
+- **Native** — Usa o kernel, a rede e os arquivos legíveis do host. O serviço não vê `/home` e não eleva privilégios. Grava em `/var/lib/runnerbay/ID/data`, em um `/tmp` próprio e no `/dev/shm`, que é compartilhado com o host.
 
 Em todos os modos, o job alcança a internet e a rede local do host pela interface de saída. As regras de firewall acima não bloqueiam a rede local. No modo `native`, o job alcança também os serviços em `localhost`.
 
@@ -156,7 +156,7 @@ O serviço para o container após 10 minutos ocioso, **inclusive um container li
 
 Se uma consulta ou partida falhar, só aquele projeto espera 5 minutos. Um job atribuído na fração de segundo entre a última verificação e a parada pode falhar. Nesse caso, execute-o de novo.
 
-As consultas usam o [limite por hora](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) da sua conta no GitHub. Com o container parado e um run ativo no repositório, são até 720 por hora, mais 240 por run ativo adicional. Respostas sem mudança não contam.
+As consultas usam o [limite por hora](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) da sua conta no GitHub. Com o container parado e um run ativo no repositório, são até 720 por hora, mais 240 por run ativo adicional. Respostas sem mudança não contam. Um run à espera de aprovação de ambiente não é consultado.
 
 ## Recuperação após reiniciar o host
 
@@ -166,13 +166,32 @@ As consultas usam o [limite por hora](https://docs.github.com/en/rest/using-the-
 | `vm` | Incus, que restaura o último estado, e o systemd da VM | Regras de `iptables` persistentes, se usadas |
 | `native` | systemd, pelo serviço habilitado | Nenhum |
 
-Um runner parado com `runnerbay stop` continua parado. Confira o resultado com `runnerbay status` e ligue o que faltar com `runnerbay start linux dono/projeto`, com o `--mode` escolhido.
+Um runner parado com `runnerbay stop` continua parado, exceto com a [partida sob demanda](#partida-sob-demanda) ativa, que o religa quando há job na fila. Confira o resultado com `runnerbay status` e ligue o que faltar com `runnerbay start linux dono/projeto`, com o `--mode` escolhido.
+
+## Registro removido pelo GitHub
+
+O GitHub remove um runner sem conexão por mais de 14 dias, e a CLI passa a informar `Registro órfão ou divergente`. O mesmo ocorre se o registro for interrompido antes de salvar o inventário. Confirme em Settings → Actions → Runners que o runner não existe mais. Depois, descarte a instalação local e registre de novo.
+
+1. Tire a entrada do projeto de `~/.config/runnerbay`, se existir: `linux-container-ID.json`, `linux-ID.json` ou `linux-native-ID.json`.
+2. Remova o que o modo criou. Em `container` e `vm`, os caches do projeto são perdidos.
+
+   ```bash
+   # container
+   docker rm -f runnerbay-linux-container-x64-ID
+   # vm, somente se não for compartilhada
+   incus delete --force runnerbay-linux-x64-ID
+   # native
+   sudo systemctl disable --now runnerbay-ID.service
+   sudo rm -r /var/lib/runnerbay/ID/data/runner
+   ```
+
+3. Execute `runnerbay register dono/projeto --os linux` com o mesmo `--mode`.
 
 ## Migração do Mac para o Linux
 
 Os dois runners podem coexistir. Mantenha o antigo até o novo concluir um job.
 
-1. Registre o projeto no host Linux com o modo escolhido. Não copie `~/.config/runnerbay`. O inventário pertence a cada host e a CLI recusa o de outro.
+1. Registre o projeto no host Linux com o modo escolhido. Não copie `~/.config/runnerbay`. O inventário pertence a cada host e aponta para recursos que não existem no outro.
 2. Troque a etiqueta no workflow e publique a mudança. A opção `--ajustar` só altera jobs com `ubuntu-latest` ou `ubuntu-24.04`. Nos já ajustados, edite a expressão.
 
    ```yaml

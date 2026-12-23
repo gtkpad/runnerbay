@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+}
 version=$(<VERSION)
 [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
   printf '%s\n' 'Erro: VERSION deve usar MAJOR.MINOR.PATCH sem zeros à esquerda.' >&2
@@ -16,7 +19,7 @@ trap 'rm -f "$tmp/runnerbay.sh" "$tmp/install.sh"; rmdir "$tmp"' EXIT
   printf 'GUIDE\n}\n'
   echo "skill_content() { cat <<'SKILL'"
   cat src/SKILL.md
-  skill_digest=$(shasum -a 256 < src/SKILL.md | cut -d' ' -f1)
+  skill_digest=$(sha256 < src/SKILL.md)
   printf '<!-- runnerbay:sha256=%s -->\nSKILL\n}\n' "$skill_digest"
   echo 'adjust_workflows() {'
   echo '  cd "$(git rev-parse --show-toplevel)"'
@@ -25,7 +28,7 @@ trap 'rm -f "$tmp/runnerbay.sh" "$tmp/install.sh"; rmdir "$tmp"' EXIT
   printf 'PY\n}\nreadonly RUNNERBAY_VERSION=%s\nmain "$@"\n' "$version"
 } > "$tmp/runnerbay.sh"
 bash -n "$tmp/runnerbay.sh"
-digest=$(shasum -a 256 < "$tmp/runnerbay.sh" | cut -d' ' -f1)
+digest=$(sha256 < "$tmp/runnerbay.sh")
 sed "s/^  local digest=.*/  local digest=$digest/" install.sh > "$tmp/install.sh"
 bash -n "$tmp/install.sh"
 chmod 755 "$tmp/runnerbay.sh" "$tmp/install.sh"

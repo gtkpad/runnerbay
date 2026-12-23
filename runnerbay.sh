@@ -8,6 +8,9 @@ export GH_HOST=github.com
 unset GH_DEBUG ORBENV
 fail() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
 log() { printf '\n→ %s\n' "$*"; }
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+}
 need_brew() {
   command -v brew >/dev/null 2>&1 || fail 'Para instalar ferramentas ausentes, instale o Homebrew em https://brew.sh ou instale gh e OrbStack diretamente.'
 }
@@ -191,7 +194,7 @@ skill_state() {
     echo instalada
   else
     # O marcador só vale se o corpo ainda corresponder ao hash da instalação.
-    digest=$(LC_ALL=C sed '$d' < "$file" | shasum -a 256 | cut -d' ' -f1) || return 1
+    digest=$(LC_ALL=C sed '$d' < "$file" | sha256) || return 1
     if printf '<!-- runnerbay:sha256=%s -->\n' "$digest" | cmp -s - <(tail -n 1 "$file"); then
       echo desatualizada
     else

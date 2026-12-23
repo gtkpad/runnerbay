@@ -32,7 +32,7 @@ skill_state() {
     echo instalada
   else
     # O marcador só vale se o corpo ainda corresponder ao hash da instalação.
-    digest=$(LC_ALL=C sed '$d' < "$file" | shasum -a 256 | cut -d' ' -f1) || return 1
+    digest=$(LC_ALL=C sed '$d' < "$file" | sha256) || return 1
     if printf '<!-- runnerbay:sha256=%s -->\n' "$digest" | cmp -s - <(tail -n 1 "$file"); then
       echo desatualizada
     else

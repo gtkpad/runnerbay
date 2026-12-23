@@ -4,6 +4,9 @@
 set -euo pipefail
 
 fail() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+}
 
 # A chamada final só executa quando a função inteira tiver sido recebida.
 install_cli() {
@@ -57,8 +60,8 @@ install_cli() {
   else
     cat "$source_file" > "$temp"
   fi
-  local digest=287f187851d5bfadcf8e28986f48429547948f6d0bcc5e77f39826ddbf7bcf22
-  if [ "$(shasum -a 256 < "$temp" | cut -d' ' -f1)" != "$digest" ] || ! /bin/bash -n "$temp"; then
+  local digest=136a46f209fbfc5b9ebe8bc23490095ebc1d156de6345f9d0f742c3cbe1d0327
+  if [ "$(sha256 < "$temp")" != "$digest" ] || ! /bin/bash -n "$temp"; then
     fail 'SHA-256 ou sintaxe inválida. Use install.sh e runnerbay.sh da mesma revisão.'
   fi
   chmod 0755 "$temp"

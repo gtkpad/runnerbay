@@ -10,15 +10,15 @@
   <img src="brand/badges/github-actions.svg" alt="GitHub Actions: repositórios privados">
 </p>
 
-Gerencie runners privados do GitHub Actions pelo Terminal do Mac. Use máquinas Ubuntu do OrbStack, containers Linux, o próprio macOS ou VMs macOS e Windows.
+Gerencie runners privados do GitHub Actions pelo terminal do Mac ou de um [host Linux](docs/linux.md). No Mac, use máquinas Ubuntu do OrbStack, containers Linux, o próprio macOS ou VMs macOS e Windows. No Linux, use containers, VMs do Incus ou o próprio Debian.
 
 Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usar uma máquina por projeto ou compartilhar uma entre projetos de confiança do mesmo proprietário.
 
-**Estado da validação** — Ubuntu ARM64 tradicional e [Linux em container](docs/container.md#validação-em-apple-silicon) executaram jobs reais. O Ubuntu e o container voltaram a receber jobs após reiniciar o OrbStack. Novos containers usam uma [imagem ajustada localmente](docs/container.md#imagem-local-e-migração). O [macOS nativo](docs/macos.md#macos-nativo) executou jobs reais em conta dedicada e confirmou o acesso ao Xcode pela linha de comando. Os três ambientes executaram [builds simultâneos de validação](docs/architecture.md#builds-e-recuperação) de Python, TypeScript e .NET. O Mac também compilou SwiftUI para macOS e para o SDK do simulador iOS, com assinatura ad hoc. Tart e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
+**Estado da validação** — Ubuntu ARM64 tradicional e [Linux em container](docs/container.md#validação-em-apple-silicon) executaram jobs reais. O Ubuntu e o container voltaram a receber jobs após reiniciar o OrbStack. Novos containers usam uma [imagem ajustada localmente](docs/container.md#imagem-local-e-migração). O [macOS nativo](docs/macos.md#macos-nativo) executou jobs reais em conta dedicada e confirmou o acesso ao Xcode pela linha de comando. Os três ambientes executaram [builds simultâneos de validação](docs/architecture.md#builds-e-recuperação) de Python, TypeScript e .NET. O Mac também compilou SwiftUI para macOS e para o SDK do simulador iOS, com assinatura ad hoc. Tart e [Windows com UTM](docs/windows.md) são experimentais. O [host Linux](docs/linux.md#validação) passou em testes com o GitHub simulado e ainda não tem jobs reais confirmados. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
 
 ## Instalação
 
-Use um Mac Intel ou Apple Silicon com Bash e curl. Escolha uma tag na [página de releases](https://github.com/gtkpad/runnerbay/releases/latest). Antes de executar código remoto, confira o repositório de origem. O exemplo instala a primeira release.
+Use um Mac Intel ou Apple Silicon, ou Debian 13 x64 ou ARM64, com Bash e curl. Escolha uma tag na [página de releases](https://github.com/gtkpad/runnerbay/releases/latest). Antes de executar código remoto, confira o repositório de origem. O suporte a host Linux começa na `v0.2.0`.
 
 ```bash
 TAG=v0.1.0
@@ -69,6 +69,8 @@ Abra uma nova sessão e procure `runnerbay` na lista de skills. A descoberta dep
 
 ## Escolha do ambiente
 
+No Mac, escolha entre as opções abaixo.
+
 | Job | Opções de registro | Etiqueta em `runs-on` |
 | --- | --- | --- |
 | Linux com Docker, Compose ou serviços | `--os linux --mode vm` | `orbstack` |
@@ -76,6 +78,14 @@ Abra uma nova sessão e procure `runnerbay` na lista de skills. A descoberta dep
 | macOS [na máquina física](docs/macos.md#macos-nativo) | `--os macos --mode native` | `runnerbay-macos-native-arm64` |
 | macOS com Tart | `--os macos --mode vm` | `runnerbay-macos-arm64` |
 | Windows com UTM | `--os windows --mode vm` | `runnerbay-windows-arm64` |
+
+No host Linux, comece pelo container. O [guia do host Linux](docs/linux.md) traz a preparação, os riscos e a [migração a partir do Mac](docs/linux.md#migração-do-mac-para-o-linux). Em ARM64, troque `x64` por `arm64` na etiqueta.
+
+| Job | Opções de registro | Etiqueta em `runs-on` |
+| --- | --- | --- |
+| Linux simples em container | `--os linux --mode container` | `runnerbay-linux-container-x64` |
+| Linux com Docker, Compose ou serviços, em VM do Incus | `--os linux --mode vm` | `runnerbay-linux-x64` |
+| Direto no Debian | `--os linux --mode native` | `runnerbay-linux-native-x64` |
 
 O registro usa `vm` por padrão. Em um Mac Apple Silicon, escolha uma das sequências abaixo. Substitua `dono/projeto` por um repositório privado ativo. A CLI rejeita repositórios públicos, inclusive o próprio RunnerBay.
 
@@ -91,7 +101,7 @@ runnerbay install dono/projeto --os macos --mode native
 runnerbay register dono/projeto --os macos --mode native
 ```
 
-**Use apenas código confiável.** Os dois ambientes persistem entre jobs. Antes de tornar um projeto público ou transferi-lo, pare seus runners e remova os registros no GitHub. O modo nativo executa código no Mac com uma conta dedicada. O container compartilha a VM Linux do OrbStack. Use a etiqueta exata da tabela sem acrescentar `self-hosted` aos novos modos.
+**Use apenas código confiável.** Todos os ambientes persistem entre jobs. Antes de tornar um projeto público ou transferi-lo, pare seus runners e remova os registros no GitHub. O modo nativo executa código no host com uma conta dedicada. O container compartilha a VM Linux do OrbStack ou, no host Linux, usa o kernel do host. Use a etiqueta exata da tabela sem acrescentar `self-hosted` aos modos `container` e `native`.
 
 Um projeto pode ter vários modos. `runnerbay status` mostra todos. Se a seleção incluir modos diferentes, informe `--mode` em `start`, `stop`, `restart` e `logs`. Por exemplo, `runnerbay stop linux dono/projeto --mode container` preserva o Ubuntu do projeto.
 
@@ -113,9 +123,13 @@ runnerbay logs linux dono/projeto
 
 `install` prepara ferramentas e autenticação. `register` provisiona e registra. A lista de sistemas é processada em ordem, com resultado parcial e saída de erro se algum destino falhar. Apenas uma VM RunnerBay Windows ou macOS pode ficar ativa. Pare a primeira antes de registrar a segunda. Linux pode continuar ativo. Sem filtro, os comandos operacionais abrangem as máquinas inventariadas do sistema escolhido. Um filtro de projeto ainda afeta a máquina compartilhada inteira.
 
+Em host Linux com o modo `container`, `runnerbay auto on` ativa a [partida sob demanda](docs/linux.md#partida-sob-demanda).
+
 `status` e `logs` não instalam dependências nem ligam VMs. Para incluir uma instalação Linux anterior no inventário, repita o comando de registro no modo original. Nenhuma migração automática acontece.
 
 ## Primeira execução no Ubuntu tradicional
+
+Esta seção trata do Mac. Em host Linux, siga a [preparação no Debian 13](docs/linux.md#preparação-no-debian-13).
 
 Use o OrbStack atualizado e o [GitHub CLI](https://cli.github.com/). Se algum dos dois estiver ausente, a CLI tenta instalá-lo com [Homebrew](https://brew.sh/). Na primeira execução, o macOS pode solicitar a abertura inicial do OrbStack e o GitHub pode pedir autorização pelo navegador.
 
@@ -153,9 +167,9 @@ O Ubuntu, o Docker Engine, o Compose, o Buildx, o Git, o Python 3 e os compilado
 
 **Compartilhe apenas entre projetos de confiança.** O acesso ao grupo Docker dá aos jobs controle sobre a máquina Linux compartilhada. Eles podem acessar recursos dos outros projetos, disputar portas, memória e CPU. Evite executar código de terceiros sem revisão. O [modo isolado do OrbStack](https://docs.orbstack.dev/machines/isolated) desativa a integração padrão com os arquivos do Mac, mas as máquinas compartilham o kernel Linux.
 
-## Direcionar os jobs ao Mac
+## Direcionar os jobs ao seu runner
 
-Um job com `runs-on: ubuntu-latest` fixo continua selecionando o ambiente do GitHub. Para usar o runner local, altere o campo no job desejado.
+Um job com `runs-on: ubuntu-latest` fixo continua selecionando o ambiente do GitHub. Para usar o runner local, altere o campo no job desejado. O exemplo usa a etiqueta do Ubuntu no Mac.
 
 ```yaml
 runs-on: [self-hosted, linux, orbstack]
@@ -173,7 +187,7 @@ runnerbay --compartilhar --ajustar
 runnerbay --ajustar
 ```
 
-A opção `--ajustar` requer Python 3.8+ no Mac. Ela procura campos `runs-on` simples com `ubuntu-latest` ou `ubuntu-24.04` em arquivos versionados e sem alterações locais em `.github/workflows/`. Ela preserva matrizes, outros sistemas e seleções dinâmicas. Revise os jobs que ficaram de fora. Esse recurso funciona em um clone por vez.
+A opção `--ajustar` requer Python 3.8+ no host. Ela procura campos `runs-on` simples com `ubuntu-latest` ou `ubuntu-24.04` em arquivos versionados e sem alterações locais em `.github/workflows/`. Ela preserva matrizes, outros sistemas e seleções dinâmicas. Revise os jobs que ficaram de fora. Esse recurso funciona em um clone por vez.
 
 Um job que usava `ubuntu-latest` fica assim.
 
@@ -189,7 +203,7 @@ gh variable set USE_GITHUB_RUNNER --body true
 ```
 
 ```bash
-# Usar o Mac de novo
+# Usar o runner local de novo
 gh variable set USE_GITHUB_RUNNER --body false
 ```
 
@@ -199,7 +213,7 @@ Para os novos modos, use `runnerbay register --os linux --mode container --ajust
 
 ## Operação e diagnóstico
 
-O Mac precisa estar acordado e a máquina deve estar em execução para receber jobs. Use o nome e o ID apresentados após o registro para conferir o destino no GitHub.
+O host precisa estar ligado e acordado e a máquina deve estar em execução para receber jobs. Use o nome e o ID apresentados após o registro para conferir o destino no GitHub.
 
 ```bash
 runnerbay status linux
@@ -211,7 +225,7 @@ runnerbay start linux dono/projeto
 - **Comando não encontrado** — Abra outra janela do Terminal ou execute `export PATH="$HOME/.local/bin:$PATH"`.
 - **GitHub retorna 403 ou 404** — Confirme o proprietário, a conta em `gh auth status` e a permissão para administrar runners.
 - **Runner online, mas o job não inicia** — Confira se o workflow atualizado chegou ao GitHub, se a variável de retorno está desativada e se as etiquetas do job correspondem às do runner.
-- **O Docker falha no teste** — Atualize o OrbStack e confira o acesso ao Docker Hub. Verifique também se as imagens do projeto são compatíveis com ARM64 em Macs Apple Silicon.
+- **O Docker falha no teste** — No Mac, atualize o OrbStack. Confira o acesso ao Docker Hub. Verifique também se as imagens do projeto são compatíveis com ARM64 em Macs Apple Silicon.
 
 ## Atualização e remoção
 

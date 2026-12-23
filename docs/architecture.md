@@ -5,10 +5,28 @@ O build valida `VERSION` e incorpora o valor exibido por `runnerbay --version`. 
 `bash build.sh` concatena os módulos Bash na ordem definida pelo build, incorpora `src/workflows.py` em um heredoc e atualiza o SHA-256 de `install.sh`. Distribua o instalador e `runnerbay.sh` da mesma revisão. O build prepara os arquivos em um diretório temporário, verifica a sintaxe e substitui cada arquivo por rename. Uma sessão já iniciada continua lendo a versão anterior. Uma interrupção entre as duas trocas pode deixar versões diferentes. O hash detecta truncamento e mistura de versões. A confiança no instalador depende da origem escolhida. `bash tests/smoke.sh` recompila em um diretório temporário e compara os dois arquivos byte a byte.
 
 - `cli.sh` interpreta a sintaxe antiga e nova e separa consultas de comandos com efeitos.
-- `github.sh` resolve URLs, exige projeto privado ativo, lista runners com paginação e confere nome, etiqueta, ID, estado e ocupação. O Mac usa `gh`. Só o token temporário segue por stdin para o configurador. Cada serviço mantém as credenciais próprias do runner no ambiente de execução.
-- `inventory.sh` calcula identidades e grava um JSON por sistema, modo e ID em `~/.config/runnerbay`. Diretório 0700, entradas 0600, substituição por rename e exclusão mútua com `shlock`. O inventário contém projeto, IDs, máquina, sistema, modo e compartilhamento, sem tokens.
-- `runners.sh` coordena capacidade, registro, consulta e operações por máquina. `src/providers` encapsula OrbStack, Docker, launchd, Tart e UTM. Uma falha por projeto ou plataforma produz saída não zero e preserva sucessos anteriores.
+- `github.sh` resolve URLs, exige projeto privado ativo, lista runners com paginação e confere nome, etiqueta, ID, estado e ocupação. A CLI usa `gh`. Só o token temporário segue por stdin para o configurador. Cada serviço mantém as credenciais próprias do runner no ambiente de execução.
+- `inventory.sh` calcula identidades e grava um JSON por sistema, modo e ID em `~/.config/runnerbay`. Diretório 0700, entradas 0600, substituição por rename e exclusão mútua com `shlock` no Mac e `flock` no Linux. O bloqueio do `flock` termina com o processo e o arquivo `lock` permanece. O inventário contém projeto, IDs, máquina, sistema, modo e compartilhamento, sem tokens.
+- `runners.sh` coordena capacidade, registro, consulta e operações por máquina. `src/providers` encapsula OrbStack, Incus, Docker, launchd, systemd, Tart e UTM. Uma falha por projeto ou plataforma produz saída não zero e preserva sucessos anteriores.
 - `workflows.py` só roda com `--ajustar` após sucesso de todos os registros. Usa um subconjunto conservador de YAML, exige arquivo limpo igual ao HEAD, evita links e preserva comentários e quebras. Revise o diff.
+
+## Host e provedores
+
+`detect_host` em `cli.sh` identifica o sistema e a arquitetura do host. `resolve_provider` em `inventory.sh` escolhe o provedor pela combinação de host, modo e sistema do runner. As demais combinações são recusadas.
+
+| Host | Modo | Sistema | Provedor |
+| --- | --- | --- | --- |
+| macOS | `vm` | Linux | `linux.sh` sobre `orbstack.sh` |
+| macOS | `vm` | macOS, Windows | `tart.sh`, `utm.sh` |
+| macOS | `container` | Linux | `docker.sh`, no Docker do OrbStack |
+| macOS | `native` | macOS | `native.sh`, com launchd |
+| Linux | `vm` | Linux | `linux.sh` sobre `incus.sh` |
+| Linux | `container` | Linux | `docker.sh`, no Docker do host |
+| Linux | `native` | Linux | `systemd.sh` |
+
+`linux.sh` prepara o Ubuntu, registra o runner e controla o serviço da mesma forma nos dois hosts. `orbstack.sh` e `incus.sh` são o transporte. Cada um implementa `install`, `check`, `list`, `exec`, `create`, `owner`, `ready`, `start` e `stop`. `list` devolve nome, estado e compatibilidade no mesmo formato. O dono da VM fica em `/etc/orb-actions-owner` no OrbStack e em `user.runnerbay-owner` no Incus.
+
+O [guia do host Linux](linux.md) descreve preparação, etiquetas, isolamento e limites.
 
 ## Skill para agentes
 
@@ -22,25 +40,28 @@ A instalação grava um temporário no mesmo diretório e revalida o destino ant
 
 A CLI valida o par sistema/modo e rejeita sistemas repetidos antes de autenticar. A resolução usa uma lista fechada de provedores. O ciclo comum consulta identidade e ocupação no GitHub antes de parar, verifica o serviço e aguarda confirmação online após registro ou inicialização.
 
-Entradas antigas `SISTEMA-ID.json` sem `mode` representam `vm`. A leitura preserva o arquivo. Os modos novos usam `linux-container-ID.json` e `macos-native-ID.json`. O primeiro guarda o ID completo da instância Docker e, nas instalações novas, o ID da imagem local. O provedor confere os dois antes de operar. O segundo depende do vínculo entre o proprietário, o projeto e os UIDs do operador e do serviço em arquivo administrado pelo root.
+Entradas antigas `SISTEMA-ID.json` sem `mode` representam `vm`. A leitura preserva o arquivo. Os modos novos usam `linux-container-ID.json`, `macos-native-ID.json` e `linux-native-ID.json`. O de container guarda o ID completo da instância Docker e, nas instalações novas, o ID da imagem local. O provedor confere os dois antes de operar. Os nativos dependem do vínculo entre o proprietário, o projeto e os UIDs do operador e do serviço em arquivo administrado pelo root.
 
 Antes de ligar ou reiniciar, a CLI consulta o GitHub e compara o nome e os IDs do repositório e do proprietário. O projeto precisa continuar privado e ativo. Em uma máquina compartilhada, a validação cobre todos os projetos inventariados, inclusive quando o registro de um projeto aciona a partida da máquina. O comando de parada permanece disponível se a visibilidade mudar, sujeito à confirmação de identidade, conexão e ausência de job.
 
 Essa verificação cobre as partidas pela CLI. Serviços em execução e recuperações automáticas pelo sistema operacional podem receber jobs sem passar pelo RunnerBay. Suspenda os workflows e desative os runners antes de alterar a titularidade ou visibilidade.
 
-O nome remoto dos novos modos é `runnerbay-SISTEMA-MODO-ID`. Os registros usam `--no-default-labels` e uma etiqueta específica por sistema, modo e arquitetura. Uma etiqueta adicional bloqueia a reconciliação. Quem pode alterar workflows pode selecionar a etiqueta. Revise permissões, eventos e código de terceiros.
+No Mac, o nome remoto dos novos modos é `runnerbay-SISTEMA-MODO-ID`. No host Linux, o nome inclui a arquitetura, conforme a [tabela de etiquetas](linux.md#etiquetas-e-nomes). Um inventário copiado de outro host é recusado porque os nomes divergem. Os registros em `container` e `native` usam `--no-default-labels` e uma etiqueta específica por sistema, modo e arquitetura. Uma etiqueta adicional bloqueia a reconciliação. Quem pode alterar workflows pode selecionar a etiqueta. Revise permissões, eventos e código de terceiros.
 
 ## Validação dos provedores
 
-| Sistema e modo | Ambiente | Evidência disponível |
-| --- | --- | --- |
-| Linux `vm` | Ubuntu no OrbStack | Builds ARM64 e recuperação automática após SIGTERM e reinício do OrbStack. |
-| Linux `container` | Docker do OrbStack | [Jobs ARM64](container.md#validação-em-apple-silicon), repetição de registro, recusa de parada durante job e retomada. |
-| macOS `native` | Conta padrão e LaunchDaemon | [Jobs ARM64 em conta dedicada](macos.md#macos-nativo), isolamento de arquivo privado, bloqueio de parada durante o job e reinício do serviço. |
-| macOS `vm` | Tart | Operações simuladas. Falta executar o ciclo completo em VM. |
-| Windows `vm` | UTM | Operações simuladas e XML validado. Falta qualificar instalação e job na VM. |
+| Host | Sistema e modo | Ambiente | Evidência disponível |
+| --- | --- | --- | --- |
+| macOS | Linux `vm` | Ubuntu no OrbStack | Builds ARM64 e recuperação automática após SIGTERM e reinício do OrbStack. |
+| macOS | Linux `container` | Docker do OrbStack | [Jobs ARM64](container.md#validação-em-apple-silicon), repetição de registro, recusa de parada durante job e retomada. |
+| macOS | macOS `native` | Conta padrão e LaunchDaemon | [Jobs ARM64 em conta dedicada](macos.md#macos-nativo), isolamento de arquivo privado, bloqueio de parada durante o job e reinício do serviço. |
+| macOS | macOS `vm` | Tart | Operações simuladas. Falta executar o ciclo completo em VM. |
+| macOS | Windows `vm` | UTM | Operações simuladas e XML validado. Falta qualificar instalação e job na VM. |
+| Linux | Linux `container` | Docker rootless em Debian 13 x64 | Limites aplicados, com GitHub simulado. [Jobs reais](linux.md#validação) à parte. |
+| Linux | Linux `vm` | Incus em Debian 13 x64 | Docker, Compose e Buildx na VM, com GitHub simulado. [Jobs reais](linux.md#validação) à parte. |
+| Linux | Linux `native` | systemd em VM Debian 13 x64 descartável | Runner direto e volta após reiniciar a VM, com GitHub simulado. [Jobs reais](linux.md#validação) à parte. |
 
-Em 15/12/2026, os modos nativo e container concluíram quatro jobs cada no mesmo repositório privado. Na última rodada, os dois apareceram ocupados simultaneamente e concluíram os jobs com suas respectivas etiquetas. O teste incluiu espera controlada para observar a ocupação. A duração não mede desempenho de build.
+Em 15/12/2026, no Mac, os modos nativo e container concluíram quatro jobs cada no mesmo repositório privado. Na última rodada, os dois apareceram ocupados simultaneamente e concluíram os jobs com suas respectivas etiquetas. O teste incluiu espera controlada para observar a ocupação. A duração não mede desempenho de build.
 
 ## Builds e recuperação
 
@@ -74,8 +95,8 @@ Em 15/12/2026, o contador de reinícios passou de zero para um após SIGTERM no 
 
 ## Compatibilidade e limites
 
-O Ubuntu tradicional conserva `gha-repo-ID` ou `gha-user-OWNER`, `/etc/orb-actions-owner`, `/var/lib/orb-actions-ready-v1`, `ghaID`, `/home/ghaID/actions-runner`, `orb-ID`, etiqueta `orbstack` e unidades do systemd. Uma lista vazia confirmada difere de falha de consulta. Com identidade local comprovada e registro remoto ausente, a CLI para a unidade, guarda a configuração anterior em `.previous.*` no convidado e registra sem `--replace`. Um ID conflitante bloqueia a operação.
+O Ubuntu tradicional no Mac conserva `gha-repo-ID` ou `gha-user-OWNER`, `/etc/orb-actions-owner`, `/var/lib/orb-actions-ready-v1`, `ghaID`, `/home/ghaID/actions-runner`, `orb-ID`, etiqueta `orbstack` e unidades do systemd. Uma lista vazia confirmada difere de falha de consulta. Com identidade local comprovada e registro remoto ausente, a CLI para a unidade, guarda a configuração anterior em `.previous.*` no convidado e registra sem `--replace`. Um ID conflitante bloqueia a operação.
 
 A parada exige confirmação de todos os runners inventariados da máquina. Em modo compartilhado, uma unidade extra bloqueia a operação. A API não reserva o runner entre a consulta e a parada. Suspenda novos disparos se precisar de uma janela sem concorrência. A exclusão entre Tart e UTM cobre VMs RunnerBay visíveis aos provedores. Não gerencia máquinas externas.
 
-Os limites locais de RAM total e disco livre são orçamentos conservadores de provisionamento, não mínimos publicados pelos fornecedores. Linux e macOS nativo exigem 4/8 GiB, Tart 12/80 e UTM 12/96. Reserve espaço adicional para SDKs e builds. O disco é verificado no destino e em TMPDIR. A checagem não reserva recursos nem mede a pressão instantânea de RAM. Nenhuma imagem é excluída para abrir espaço.
+Os limites locais de RAM total e disco livre são orçamentos conservadores de provisionamento, não mínimos publicados pelos fornecedores. Linux e os modos nativos exigem 4/8 GiB, Tart 12/80 e UTM 12/96. Reserve espaço adicional para SDKs e builds. No Mac, o disco é verificado no destino e em TMPDIR. No host Linux, a CLI confere a pasta pessoal no modo `container` e `/var/lib` nos demais, sem contar `/tmp`, que no Debian 13 fica na RAM. A checagem não reserva recursos nem mede a pressão instantânea de RAM. Nenhuma imagem é excluída para abrir espaço.

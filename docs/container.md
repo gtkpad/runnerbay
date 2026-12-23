@@ -1,6 +1,15 @@
-# Linux ARM64 em container
+# Linux em container
 
-Validado para jobs simples de linha de comando em ARM64. O Docker do OrbStack roda na VM Linux compartilhada. O RunnerBay usa o socket local do OrbStack, independentemente do contexto Docker ativo. O diagnóstico exige que o OrbStack esteja iniciado.
+Para jobs simples de linha de comando. Os comandos são iguais nos dois hosts.
+
+| | Mac Apple Silicon | Host Linux x64 ou ARM64 |
+| --- | --- | --- |
+| Docker | OrbStack, já iniciado, na VM Linux compartilhada | [Docker do host](linux.md#docker-rootless-para-o-modo-container), de preferência rootless |
+| Limites | 2 CPUs, 4 GiB e 512 processos | Até 4 CPUs, 8 GiB e 512 processos |
+| Etiqueta | `runnerbay-linux-container-arm64` | `runnerbay-linux-container-x64` ou `-arm64` |
+| Jobs reais | [Validados](#validação-em-apple-silicon) | Veja a [validação do host Linux](linux.md#validação) |
+
+O RunnerBay escolhe o socket local, independentemente do contexto Docker ativo.
 
 ```bash
 runnerbay install --os linux --mode container
@@ -12,9 +21,9 @@ runnerbay stop linux dono/projeto --mode container
 runnerbay start linux dono/projeto --mode container
 ```
 
-Use `runs-on: runnerbay-linux-container-arm64`. A [imagem oficial do runner](https://github.com/actions/runner/pkgs/container/actions-runner) é mínima. Instale ferramentas do projeto sem depender de root. Encaminhe Docker Actions, Compose, builds de imagens, `services:` e `container:` ao runner `orbstack`.
+A [imagem oficial do runner](https://github.com/actions/runner/pkgs/container/actions-runner) é mínima. Instale ferramentas do projeto sem depender de root. Encaminhe Docker Actions, Compose, builds de imagens, `services:` e `container:` ao runner do modo `vm`.
 
-O manifesto ARM64 da versão 2.339.0 está fixado por digest no provedor. Cada projeto recebe um container persistente com UID/GID 1001, sem capacidades adicionais, com elevação bloqueada, sem volumes ou socket Docker. Os limites iniciais são 2 CPUs, 4 GiB e 512 processos. A rede bridge permite tráfego de saída e pode alcançar serviços da rede local.
+Os manifestos ARM64 e x64 da versão 2.339.0 estão fixados por digest no provedor. Cada projeto recebe um container persistente com UID/GID 1001, sem capacidades adicionais, com elevação bloqueada, sem volumes ou socket Docker. A rede bridge permite tráfego de saída e pode alcançar serviços da rede local.
 
 O container aguarda a confirmação do registro antes de executar o listener. A política `unless-stopped` respeita a parada manual. Antes de cada job o hook limpa o workspace padrão do projeto. Outros diretórios, caches e as credenciais do runner persistem na camada gravável. A imagem inicial fixada não congela as atualizações automáticas do agente.
 
@@ -36,7 +45,7 @@ O registro inicial levou 18,5 s com a imagem já disponível. Uma amostra em rep
 
 ## Imagem local e migração
 
-Em novos registros, a CLI envia apenas o Dockerfile ao Docker do OrbStack. A construção usa o manifesto oficial fixado, baixa atualizações assinadas do Ubuntu para `libc6` e `libc-bin` e exige no mínimo `2.39-0ubuntu8.13`. A imagem final mantém o Node interno para as actions e remove o npm interno e ferramentas Docker sem uso. Para usar npm no projeto, configure Node com `actions/setup-node`. O build requer acesso aos repositórios do Ubuntu. Um erro impede criar o container.
+Em novos registros, a CLI envia apenas o Dockerfile ao Docker. A construção usa o manifesto oficial fixado, baixa atualizações assinadas do Ubuntu para `libc6` e `libc-bin` e exige no mínimo `2.39-0ubuntu8.13`. A imagem final mantém o Node interno para as actions e remove o npm interno e ferramentas Docker sem uso. Para usar npm no projeto, configure Node com `actions/setup-node`. O build requer acesso aos repositórios do Ubuntu. Um erro impede criar o container.
 
 A CLI grava o ID da imagem produzida e o ID do container no inventário. Ao repetir o registro, reutiliza a instância verificada. A imagem inicial pode mudar entre builds por causa das atualizações do Ubuntu. As atualizações automáticas do runner também podem modificar o conteúdo do container.
 
@@ -44,15 +53,25 @@ Registros anteriores sem ID de imagem continuam reconhecidos pelo digest origina
 
 ## Auditoria da imagem
 
+A auditoria cobre a imagem ARM64. O manifesto x64, usado no host Linux, ainda não foi auditado.
+
 Em 15/12/2026, o Trivy 0.76.2 verificou o manifesto Linux ARM64 fixado no provedor. A base de vulnerabilidades de 13/12 apontou 40 ocorrências altas, correspondentes a 32 identificadores distintos, e nenhuma crítica. Foram 22 em componentes Node.js, 16 em binários Go de ferramentas de container e duas no Ubuntu. Duas ocorrências não tinham versão corrigida indicada.
 
 O resultado identifica componentes presentes. A análise não determinou quais falhas podem ser acionadas por um job. O bloqueio do socket Docker e da elevação de privilégios limita o acesso ao hospedeiro. A imagem continua exigindo código confiável. Na atualização do runner, confira novamente o manifesto ARM64, repita a varredura e valide o novo digest em um projeto de teste antes da adoção. Não substitua o digest de uma instalação existente sem planejar a transição do registro.
 
 A imagem local construída pela CLI em 15/12/2026, ID `sha256:d6173930702bd4bef8c11deff092e89db88100f18e5eac2bb449ec73b592c0d8`, foi analisada separadamente pelo Trivy. Com a base de 15/12, foram nove alvos examinados, sem ocorrência alta ou crítica nesse recorte. O resultado vale para essa imagem e base de dados. A imagem original continua com os achados acima. O job real verificou a ausência das ferramentas removidas e executou Python, TypeScript e .NET. O mesmo workflow passou após o reinício do OrbStack e o registro repetido preservou o ID da instância.
 
-Para verificar uma instalação, substitua `ID` pelo ID numérico do repositório e confira se a imagem corresponde ao registro local.
+Para verificar uma instalação no Mac, substitua `ID` pelo ID numérico do repositório e confira se a imagem corresponde ao registro local.
 
 ```bash
 image=$(docker --context orbstack inspect runnerbay-linux-container-ID --format '{{.Image}}')
 DOCKER_HOST="unix://$HOME/.orbstack/run/docker.sock" trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image"
+```
+
+No host Linux com Docker rootless, use o socket do usuário. Troque `x64` por `arm64` em host ARM64.
+
+```bash
+export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
+image=$(docker inspect runnerbay-linux-container-x64-ID --format '{{.Image}}')
+trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image"
 ```

@@ -1,8 +1,9 @@
 # RunnerBay para agentes de IA
 
-Use este guia offline com a CLI instalada no Mac, sem sudo. Os comandos de
-operação podem acessar o GitHub. Substitua dono/projeto pelo nome completo
-do repositório privado e ativo. Use somente código e workflows confiáveis.
+Use este guia offline com a CLI instalada no Mac ou em host Linux (Debian 13),
+sem sudo. Os comandos de operação podem acessar o GitHub. Substitua
+dono/projeto pelo nome completo do repositório privado e ativo. Use somente
+código e workflows confiáveis.
 Antes de alterar recursos, confira o escopo autorizado e os projetos afetados.
 Nunca coloque tokens em argumentos, arquivos de inventário ou relatórios.
 
@@ -18,6 +19,10 @@ Nunca coloque tokens em argumentos, arquivos de inventário ou relatórios.
 
 ## Escolha do ambiente e etiqueta do job
 
+Confira o host com `uname -sm`. As etiquetas mudam conforme o host.
+
+Em um Mac:
+
 | Sistema | Modo | Quando usar | runs-on |
 | --- | --- | --- | --- |
 | linux | vm | Ubuntu no OrbStack, Docker, Compose ou serviços | orbstack |
@@ -26,15 +31,29 @@ Nunca coloque tokens em argumentos, arquivos de inventário ou relatórios.
 | macos | vm | Tart ARM64 experimental, sem Xcode completo na base | runnerbay-macos-arm64 |
 | windows | vm | UTM ARM64 experimental, requer ISO compatível | runnerbay-windows-arm64 |
 
-O padrão é Linux em VM. Tart e UTM exigem Apple Silicon e só uma dessas
-VMs RunnerBay pode ficar ativa por vez. Os ambientes persistem entre jobs.
+Em host Linux, troque x64 por arm64 se `uname -m` indicar aarch64:
+
+| Sistema | Modo | Quando usar | runs-on |
+| --- | --- | --- | --- |
+| linux | container | Primeira escolha, sem Docker interno nem root | runnerbay-linux-container-x64 |
+| linux | vm | VM do Incus com KVM, para Docker, Compose ou serviços | runnerbay-linux-x64 |
+| linux | native | Direto no Debian, conta dedicada por projeto | runnerbay-linux-native-x64 |
+
+Runner macOS exige um Mac como host. Windows ainda não é suportado em host
+Linux. A CLI recusa os dois. No host Linux, o usuário do runner não tem sudo
+em nenhum modo.
+
+O padrão é Linux em VM nos dois hosts. Tart e UTM exigem Apple Silicon e só
+uma dessas VMs RunnerBay pode ficar ativa por vez. Os ambientes persistem
+entre jobs.
 Para container e native, use somente a etiqueta indicada, sem self-hosted.
 
 ## Preparação e registro
 
-`runnerbay install --os linux --mode vm` prepara o ambiente e pode instalar
-dependências e abrir o navegador para autenticação. Troque o par de opções
-conforme a tabela. O exemplo registra e consulta um runner Linux em VM.
+`runnerbay install --os linux --mode vm` prepara o ambiente e pode abrir o
+navegador para autenticação. No Mac, também pode instalar dependências. Troque
+o par de opções conforme a tabela. O exemplo registra e consulta um runner
+Linux em VM.
 
 ```bash
 runnerbay register dono/projeto --os linux --mode vm
@@ -47,9 +66,22 @@ Somente com autorização específica para a preparação administrativa, use
 `runnerbay install dono/projeto --os macos --mode native`. Depois execute
 `runnerbay register dono/projeto --os macos --mode native` se autorizado.
 
-O registro aceita vários projetos e uma lista como `--os linux,macos` em VM.
-Confira a contagem final. Uma falha parcial preserva sucessos anteriores.
-Repita apenas as operações necessárias, mantendo o modo e o compartilhamento.
+Em host Linux, a CLI não instala Docker nem Incus. Se faltar algo, ela imprime
+os comandos com sudo. Não os execute sem autorização específica, inclusive os
+de firewall mostrados por `runnerbay doctor --os linux --mode vm`. Prefira o
+Docker rootless, pois o grupo docker equivale a root no host. O rootless
+precisa de linger para o runner voltar após o boot.
+
+O modo native do host Linux também exige autorização específica, pois o
+install usa sudo para criar a conta rbID e o serviço runnerbay-ID.service. Não
+crie a conta antes. Execute
+`runnerbay install dono/projeto --os linux --mode native` e depois
+`runnerbay register dono/projeto --os linux --mode native`.
+
+O registro aceita vários projetos e, no Mac, uma lista como
+`--os linux,macos` em VM. Confira a contagem final. Uma falha parcial preserva
+sucessos anteriores. Repita apenas as operações necessárias, mantendo o modo e
+o compartilhamento.
 
 ## Compartilhamento
 
@@ -74,6 +106,11 @@ runnerbay stop linux dono/projeto --mode vm
 runnerbay restart linux dono/projeto --mode vm
 ```
 
+Em host Linux com o modo container, `runnerbay auto on` instala um serviço que
+liga o container quando há job na fila e o para após 10 minutos ocioso, mesmo
+que tenha sido ligado manualmente. Consulte com `runnerbay auto status` e
+desative com `runnerbay auto off`. Só altere se o pedido incluir isso.
+
 Confira os outros projetos da máquina. Não force parada ou reinício com job
 ativo, serviço inacessível ou estado incerto. Revise dados privados nos logs.
 
@@ -90,6 +127,17 @@ e jobs ignorados. Não publique sem autorização. Nos jobs já ajustados e
 publicados, a variável de repositório USE_GITHUB_RUNNER=true volta ao GitHub
 para novas execuções. Use false para voltar ao runner local.
 
+## Troca do Mac pelo host Linux
+
+1. Registre o projeto no host Linux. Não copie ~/.config/runnerbay entre hosts.
+2. Troque a etiqueta no workflow e ajuste jobs que verificam aarch64 em x64.
+   A opção --ajustar mantém jobs que já têm a expressão USE_GITHUB_RUNNER.
+3. Rode um job autorizado e confira o runner que o executou.
+4. Só então pare o runner antigo no Mac e remova o registro dele no GitHub.
+
+Em ARM64, o modo container usa a mesma etiqueta nos dois hosts. Os dois runners
+podem receber o job. O nome no GitHub distingue um do outro.
+
 ## Recuperação e verificação
 
 - Em 403 ou 404, confira conta, acesso e proprietário. Diante de mudança de
@@ -101,7 +149,7 @@ para novas execuções. Use false para voltar ao runner local.
 - Repita o status com os mesmos filtros. Confira máquina, serviço, GitHub,
   job e eventuais avisos de ID. Depois de iniciar, espere máquina em execução,
   serviço ativo e runner online. Após parar, confirme a máquina parada.
-- Para job em fila, confira Mac acordado, disponibilidade, etiqueta exata,
-  variável de retorno e versão publicada do workflow. Só dispare um job
+- Para job em fila, confira host ligado e acordado, disponibilidade, etiqueta
+  exata, variável de retorno e versão publicada do workflow. Só dispare um job
   se autorizado. Verifique no GitHub o runner selecionado e o resultado.
   Relate separadamente diagnóstico, registro online e execução real.

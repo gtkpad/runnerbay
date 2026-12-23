@@ -13,10 +13,6 @@ reject "$cli" register --ajustar --os linux,linux --mode container
 reject "$cli" register --ajustar --os macos,macos --mode native
 reject "$cli" install --os windows --mode container
 reject "$cli" register a/b --mode container --compartilhar
-for args in 'doctor --mode container' 'register a/b --mode container' 'install --mode container'; do
-  HOST_OS=Linux HOST_ARCH=x86_64 reject "$cli" $args
-  grep -q 'ainda não está disponível em host Linux' "$tmp/out"
-done
 [ ! -e "$tmp/calls" ]
 touch "$tmp/removed"
 "$cli" doctor --os linux --mode container
@@ -24,6 +20,7 @@ BUILD_ERROR=1 reject "$cli" register a/b --mode container
 [ ! -f "$tmp/state" ]
 "$cli" register a/b --mode container
 "$cli" register a/b --mode container
+grep '^create ' "$tmp/calls" | grep -q -- '--cpus 2 --memory 4g --pids-limit 512 '
 [ "$(grep -c '^create ' "$tmp/calls")" = 1 ]
 grep -Eq '^FROM ghcr.io/actions/actions-runner@sha256:[a-f0-9]{64}$' "$tmp/Dockerfile"
 grep -q '^USER 1001:1001' "$tmp/Dockerfile"
@@ -58,4 +55,77 @@ sed -n 's/^FROM //p' "$tmp/Dockerfile" > "$tmp/image"
 grep -q 'imagem original' "$tmp/warning"
 cmp "$entry" "$tmp/old-entry"
 if grep -r 'fake-secret' "$tmp/calls" "$tmp/.config"; then exit 1; fi
+
+# O caminho do socket do sistema é fixo na CLI, a cópia aponta para um socket de teste.
+sed "s|/var/run/docker.sock|$tmp/system.sock|" "$cli" > "$tmp/linux.sh"
+chmod 755 "$tmp/linux.sh"
+socket() (
+  cd "${1%/*}"
+  python3 -I -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "${1##*/}"
+)
+linux_host() (
+  local arch=$1 cpus=$3 digest=$4 limits
+  export HOST_OS=Linux HOST_ARCH=$2 CPUS=$5 HOME=$tmp/$arch MOCK=$tmp/$arch XDG_RUNTIME_DIR=$tmp/$arch/run
+  export LABEL=runnerbay-linux-container-$arch NAME=runnerbay-linux-container-$arch-22
+  cli=$tmp/linux.sh
+  mkdir -p "$XDG_RUNTIME_DIR" "$HOME/bin"
+  printf '#!/bin/bash\ntouch "$MOCK/orb"\n' > "$HOME/bin/orb"
+  chmod 755 "$HOME/bin/orb"
+  export PATH=$HOME/bin:$PATH
+
+  reject "$cli" doctor --mode container
+  grep -q 'dockerd-rootless-setuptool.sh install' "$tmp/out"
+  socket "$tmp/system.sock"
+  chmod 000 "$tmp/system.sock"
+  reject "$cli" doctor --mode container
+  grep -q 'sem acesso para seu usuário' "$tmp/out"
+  [ ! -e "$MOCK/calls" ]
+  chmod 600 "$tmp/system.sock"
+  SOCKET=$tmp/system.sock LINGER=no "$cli" install --mode container > "$tmp/out" 2>&1
+  if grep -q linger "$tmp/out"; then exit 1; fi
+
+  # Com os dois sockets, vale o rootless.
+  export SOCKET=$XDG_RUNTIME_DIR/docker.sock
+  socket "$SOCKET"
+  "$cli" doctor --mode container
+  if (source src/cli.sh; source src/providers/docker.sh; detect_host; PATH=$tmp; docker_check) 2>"$tmp/out"; then exit 1; fi
+  grep -q 'Docker ausente' "$tmp/out"
+  ENGINE_ERROR=1 reject "$cli" doctor --mode container
+  grep -q "sem resposta em $SOCKET" "$tmp/out"
+  ENGINE='linux riscv64' reject "$cli" doctor --mode container
+  ENGINE="windows $HOST_ARCH" reject "$cli" doctor --mode container
+  grep -q 'arquitetura do host' "$tmp/out"
+  for limits in 'false true true' 'true false true' 'true true false'; do
+    LIMITS=$limits reject "$cli" register a/b --mode container
+    grep -q 'Delegate=cpu cpuset io memory pids' "$tmp/out"
+  done
+  [ ! -e "$MOCK/state" ]
+
+  "$cli" install --mode container > "$tmp/out" 2>&1
+  if grep -q linger "$tmp/out"; then exit 1; fi
+  touch "$MOCK/removed"
+  LINGER=no "$cli" register a/b --mode container > "$tmp/out" 2>&1
+  grep -q 'Execute: sudo loginctl enable-linger' "$tmp/out"
+  "$cli" register a/b --mode container
+  [ "$(grep -c '^create ' "$MOCK/calls")" = 1 ]
+  grep '^create ' "$MOCK/calls" | grep -q -- "--cpus $cpus --memory 8g --pids-limit 512 --restart unless-stopped "
+  grep -qx "FROM ghcr.io/actions/actions-runner@sha256:$digest" "$MOCK/Dockerfile"
+  NANO=$((cpus*1000000000+1)) reject "$cli" stop linux --mode container
+  grep -q 'configuração insegura' "$tmp/out"
+  MEMORY=4294967296 reject "$cli" stop linux --mode container
+  PIDS=0 reject "$cli" stop linux --mode container
+  PRIV=true reject "$cli" stop linux --mode container
+  MOUNTS='[{}]' reject "$cli" stop linux --mode container
+  [ "$(cat "$MOCK/state")" = running ]
+  "$cli" status | grep "$NAME modo=container máquina=running serviço=active GitHub=online"
+  "$cli" stop linux --mode container
+  [ "$(cat "$MOCK/state")" = exited ]
+  "$cli" start linux --mode container
+  [ "$(cat "$MOCK/state")" = running ]
+  [ ! -e "$MOCK/orb" ]
+  if grep -r 'fake-secret' "$MOCK/calls" "$HOME/.config"; then exit 1; fi
+  rm "$tmp/system.sock"
+)
+linux_host x64 x86_64 4 f785cf777eff0c86b6b5fc77c12879a09f00f89a138ae3dba9a268b2203dac50 16
+linux_host arm64 aarch64 2 07b2e8de9e0a6a879578d0103012b6cea1317f765d92d9e163ab72efc25d9da4 2
 echo 'modos OK'

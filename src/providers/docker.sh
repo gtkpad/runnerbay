@@ -1,20 +1,55 @@
-# Manifesto linux/arm64 do actions-runner 2.339.0.
+# Manifesto linux/arm64 do actions-runner 2.339.0. O de linux/amd64 está em docker_check_linux.
 docker_image=ghcr.io/actions/actions-runner@sha256:07b2e8de9e0a6a879578d0103012b6cea1317f765d92d9e163ab72efc25d9da4
 
 engine() {
-  docker --host "unix://$HOME/.orbstack/run/docker.sock" "$@"
+  docker --host "unix://$docker_socket" "$@"
 }
 
 docker_check() {
+  if [ "$host" = linux ]; then docker_check_linux; return; fi
+  docker_socket=$HOME/.orbstack/run/docker.sock
+  docker_cpus=2
+  docker_memory=4
   [ "$(uname -m)" = arm64 ] || fail 'Container requer Apple Silicon.'
   [ "$(engine info --format '{{.OperatingSystem}} {{.Architecture}}')" = 'OrbStack aarch64' ] ||
     fail 'Docker ARM64 do OrbStack indisponível.'
 }
 
+docker_check_linux() {
+  local info engine_os engine_arch cpus limits
+  if [ "$host_arch" = x64 ]; then
+    docker_image=ghcr.io/actions/actions-runner@sha256:f785cf777eff0c86b6b5fc77c12879a09f00f89a138ae3dba9a268b2203dac50
+  fi
+  docker_socket=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock
+  [ -S "$docker_socket" ] || docker_socket=/var/run/docker.sock
+  command -v docker >/dev/null 2>&1 && [ -S "$docker_socket" ] && [ -r "$docker_socket" ] && [ -w "$docker_socket" ] ||
+    fail 'Docker ausente, parado ou sem acesso para seu usuário. Use o modo rootless, pois o grupo docker equivale a root.
+  Instale o Docker: https://docs.docker.com/engine/install/debian/
+  Execute: sudo apt install uidmap docker-ce-rootless-extras
+  Execute sem sudo: dockerd-rootless-setuptool.sh install
+  Se já estiver instalado: systemctl --user start docker'
+  info=$(engine info --format '{{.OSType}} {{.Architecture}} {{.NCPU}} {{.CPUCfsQuota}} {{.MemoryLimit}} {{.PidsLimit}}') ||
+    fail "Docker sem resposta em $docker_socket."
+  read -r engine_os engine_arch cpus limits <<<"$info"
+  [ "$engine_os $engine_arch" = "linux $(uname -m)" ] || fail 'O Docker deve ser Linux e ter a arquitetura do host.'
+  [ "$limits" = 'true true true' ] ||
+    fail "O Docker não aplica todos os limites (CPU, memória, processos): $limits. No rootless, delegue os cgroups e reinicie o host:
+  sudo mkdir -p /etc/systemd/system/user@.service.d
+  printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf"
+  docker_cpus=4
+  # shortcut: mudar o host para menos de 4 CPUs, ou a partir disso, exige recriar o container.
+  if [ "$cpus" -lt 4 ]; then docker_cpus=$cpus; fi
+  docker_memory=8
+}
+
 docker_install() {
-  start_orb
+  if [ "$host" = macos ]; then start_orb; fi
   docker_check
   engine image inspect "$docker_image" >/dev/null 2>&1 || engine pull "$docker_image"
+  if [ "$host" = linux ] && [ "$docker_socket" != /var/run/docker.sock ] &&
+    [ "$(loginctl show-user "$(id -un)" --property=Linger 2>/dev/null)" = Linger=no ]; then
+    echo "Aviso: sem linger, o runner não volta após reiniciar o host. Execute: sudo loginctl enable-linger $(id -un)" >&2
+  fi
 }
 
 # Constrói sem contexto local. O Node interno executa actions, o npm do job vem de setup-node.
@@ -51,7 +86,7 @@ docker_power() {
 
 docker_verify() {
   power=$(engine container inspect "$instance" | jq -er --arg base "$docker_image" --arg image "$image_id" --arg name "/$machine" \
-    --arg repo "$owner_id/$repo_id" '
+    --arg repo "$owner_id/$repo_id" --argjson cpus "$docker_cpus" --argjson memory "$docker_memory" '
     .[0] | select(.Name==$name and
       (if $image=="legacy" then .Config.Image==$base else .Image==$image and .Config.Image==$image end)
       and .Config.User=="1001:1001"
@@ -60,7 +95,7 @@ docker_verify() {
       and (.HostConfig | .Privileged==false and .NetworkMode=="bridge"
         and .CapDrop==["ALL"] and (.CapAdd|length)==0 and (.Devices|length)==0
         and .SecurityOpt==["no-new-privileges"] and .PidMode=="" and .IpcMode=="private"
-        and .NanoCpus==2000000000 and .Memory==4294967296 and .PidsLimit==512
+        and .NanoCpus==$cpus*1000000000 and .Memory==$memory*1073741824 and .PidsLimit==512
         and .RestartPolicy.Name=="unless-stopped"))
     | if .State.Status=="running" then "running" elif .State.Status=="exited" or .State.Status=="created"
       then "stopped" else error("estado inesperado") end') || fail 'Container em estado ou configuração insegura.'
@@ -72,7 +107,7 @@ docker_prepare() {
     instance=$(engine create --name "$machine" --label "runnerbay.repo=$owner_id/$repo_id" \
       --user 1001:1001 --cap-drop ALL --security-opt no-new-privileges --network bridge --ipc private \
       --env ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/runner/clean.sh \
-      --cpus 2 --memory 4g --pids-limit 512 --restart unless-stopped --entrypoint /bin/bash \
+      --cpus "$docker_cpus" --memory "${docker_memory}g" --pids-limit 512 --restart unless-stopped --entrypoint /bin/bash \
       "$image_id" -ec 'umask 077; until test -f .runnerbay-ready; do sleep 1; done; exec ./run.sh')
     [[ "$instance" =~ ^[0-9a-f]{64}$ ]] || fail 'ID de container inválido.'
     docker_verify

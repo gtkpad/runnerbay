@@ -47,7 +47,7 @@ RunnerBay — runners privados no Mac e no Linux
   runnerbay [register] --ajustar [--compartilhar] [--os SISTEMA] [--mode MODO]
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
-Modos: --mode vm (padrão), --mode container (Linux ARM64, sem Docker interno)
+Modos: --mode vm (padrão), --mode container (Linux, sem Docker interno)
 ou --mode native (macOS ARM64, somente código confiável, conta dedicada).
 Use a opção também em status, logs e controle. Em caso de ambiguidade, indique o modo.
 Linux é o padrão. Sem projeto usa o origin do clone. Aceita URLs do GitHub.

@@ -1,3 +1,6 @@
 #!/bin/bash
-[ "$*" = '-4 route show dev incusbr-7 proto kernel' ] || exit 1
-echo '10.7.0.0/24 scope link src 10.7.0.1'
+case "$*" in
+  '-4 route show dev incusbr-7 proto kernel') echo '10.7.0.0/24 scope link src 10.7.0.1' ;;
+  '-4 route show default') for name in ${UPLINK-eth0}; do echo "default via 192.0.2.1 dev $name onlink"; done ;;
+  *) exit 1 ;;
+esac

@@ -11,11 +11,14 @@ labels = {
 }
 selected = sys.argv[1].split(",")
 mode = sys.argv[2] if len(sys.argv) > 2 else "vm"
+host, arch = sys.argv[3:5] or ("macos", "arm64")
+if host == "linux":
+    labels["linux"] = (f"runnerbay-linux-{arch}", labels["linux"][1])
 if mode != "vm":
-    if (mode, selected) not in (("native", ["macos"]), ("container", ["linux"])):
+    if (mode, selected) not in (("native", [host]), ("container", ["linux"])):
         raise SystemExit("Sistema incompatível com o modo selecionado.")
     system = selected[0]
-    labels[system] = (f"runnerbay-{system}-{mode}-arm64", labels[system][1])
+    labels[system] = (f"runnerbay-{system}-{mode}-{arch}", labels[system][1])
     print("Revise scripts e actions externas antes de ativar o runner selecionado.")
 
 def compatible(system, fields, body):

@@ -42,13 +42,14 @@ RunnerBay — runners privados no Mac e no Linux
   runnerbay skill [--help]  Guia offline e instalação opcional para agentes de IA
   runnerbay doctor [--os SISTEMA]
   runnerbay install [--os linux|macos|windows]
-  runnerbay install dono/repo --os macos --mode native
+  runnerbay install dono/repo --os linux|macos --mode native
   runnerbay [register] [dono/repo ... | --todos] [--compartilhar] [--os linux,windows,macos]
   runnerbay [register] --ajustar [--compartilhar] [--os SISTEMA] [--mode MODO]
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
 Modos: --mode vm (padrão), --mode container (Linux, sem Docker interno)
-ou --mode native (macOS ARM64, somente código confiável, conta dedicada).
+ou --mode native (macOS ARM64 ou Linux com systemd, somente código confiável,
+conta dedicada).
 Use a opção também em status, logs e controle. Em caso de ambiguidade, indique o modo.
 Linux é o padrão. Sem projeto usa o origin do clone. Aceita URLs do GitHub.
 --todos seleciona projetos pessoais privados ativos. Compartilhamento só no Linux

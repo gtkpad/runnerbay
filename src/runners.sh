@@ -11,9 +11,11 @@ capacity() {
     memory=$(sysctl -n hw.memsize)
   fi
   [ "$memory" -ge "$((ram*1073741824))" ] || fail "RAM mínima: $ram GiB."
-  local storage=$HOME
+  local storage=$HOME temporary=${TMPDIR:-/tmp}
   if [ "$provider" = macos ]; then storage=${TART_HOME:-$HOME}; fi
-  for path in "$storage" "${TMPDIR:-/tmp}"; do
+  # O runner grava só em /var/lib, e o /tmp do Debian 13 é um tmpfs limitado pela RAM.
+  if [ "$provider" = systemd ]; then storage=/var/lib; temporary=$storage; fi
+  for path in "$storage" "$temporary"; do
     [ "$(df -Pk "$path" | awk 'END {print $4}')" -ge "$((disk*1048576))" ] || fail "Requer $disk GiB livres em $path."
   done
 }
@@ -22,7 +24,7 @@ prepare() {
   capacity
   case "$provider" in
     linux) start_orb ;;
-    native) native_check ;;
+    native|systemd) "$provider"_check ;;
     docker) docker_install ;;
     macos|windows)
       [ "$(uname -m)" = arm64 ] || fail 'Requer Apple Silicon.'
@@ -107,10 +109,9 @@ operate_machine() {
     confirm_machine_projects
     if [ "$mode" = vm ] && [ "$os" != linux ]; then exclusive; fi
   fi
-  if [ "$provider:$power:$action" = native:stopped:stop ]; then
-    native_disable
-    return
-  fi
+  case "$provider:$power:$action" in
+    native:stopped:stop|systemd:stopped:stop) "$provider"_disable; return ;;
+  esac
   if [ "$power" = running ] && [ "$action" != start ]; then
     for entry in "$root"/*.json; do
       load "$entry"

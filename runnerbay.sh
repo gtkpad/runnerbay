@@ -971,7 +971,7 @@ if ! command -v visudo >/dev/null; then
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cat > "$tmp/workspace" <<'HOOK'
+cat > "$tmp/workspace.sh" <<'HOOK'
 #!/bin/bash
 set -eu
 if [ "$(id -u)" != 0 ]; then exec sudo -n "$0" "$GITHUB_REPOSITORY"; fi
@@ -985,9 +985,9 @@ find . -xdev ! -user "$SUDO_USER" -exec chown -h "$SUDO_USER:" {} +
 find . -xdev -type d ! -perm -700 -exec chmod u+rwx {} +
 HOOK
 install -d -m 0755 /usr/local/lib/runnerbay
-install -m 0755 "$tmp/workspace" /usr/local/lib/runnerbay/.workspace
-mv -f /usr/local/lib/runnerbay/.workspace /usr/local/lib/runnerbay/workspace
-echo "$1 ALL=(root) NOPASSWD: /usr/local/lib/runnerbay/workspace" > "$tmp/rule"
+install -m 0755 "$tmp/workspace.sh" /usr/local/lib/runnerbay/.workspace.sh
+mv -f /usr/local/lib/runnerbay/.workspace.sh /usr/local/lib/runnerbay/workspace.sh
+echo "$1 ALL=(root) NOPASSWD: /usr/local/lib/runnerbay/workspace.sh" > "$tmp/rule"
 visudo -qcf "$tmp/rule"
 install -m 0440 "$tmp/rule" "/etc/sudoers.d/runnerbay-$1"
 LINUX
@@ -1090,7 +1090,7 @@ StartLimitIntervalSec=120
 StartLimitBurst=5
 
 [Service]
-Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/runnerbay/workspace
+Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/runnerbay/workspace.sh
 Restart=always
 RestartSec=5
 KillMode=control-group

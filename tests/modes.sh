@@ -128,4 +128,5 @@ linux_host() (
 )
 linux_host x64 x86_64 4 f785cf777eff0c86b6b5fc77c12879a09f00f89a138ae3dba9a268b2203dac50 16
 linux_host arm64 aarch64 2 07b2e8de9e0a6a879578d0103012b6cea1317f765d92d9e163ab72efc25d9da4 2
+bash tests/auto.sh
 echo 'modos OK'

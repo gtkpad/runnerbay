@@ -47,6 +47,7 @@ RunnerBay — runners privados no Mac e no Linux
   runnerbay [register] --ajustar [--compartilhar] [--os SISTEMA] [--mode MODO]
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
+  runnerbay auto on|off|status  Liga o container quando há job na fila (host Linux)
 Modos: --mode vm (padrão), --mode container (Linux, sem Docker interno)
 ou --mode native (macOS ARM64 ou Linux com systemd, somente código confiável,
 conta dedicada).
@@ -92,6 +93,7 @@ main() {
       printf 'RunnerBay %s\n' "$RUNNERBAY_VERSION"
       return ;;
     skill) shift; skill "$@"; return ;;
+    auto) shift; auto "$@"; return ;;
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
   esac
   case "${1:-}" in -h|--help) usage; return;; esac

@@ -1,6 +1,22 @@
 #!/bin/bash
 echo "$*" >> "$MOCK/calls"
-if [ "$2" = --paginate ]; then shift; fi
+if [ "$2" = --paginate ] || [ "$2" = -i ]; then shift; fi
+# Responde a lista pedida em $MOCK/queue.json com página, ETag e 304, como a API.
+queue() {
+  local url=$1 key=$2 list=$3 etag=$5 filter=$7 body tag
+  [ ! -e "$MOCK/api-error" ] || { printf 'HTTP/2.0 403 Forbidden\r\n\r\n'; exit 1; }
+  body=$(jq -c --arg key "$key" --argjson page "${url##*&page=}" --arg list "$list" \
+    '(.[$key] // []) as $all | {total_count:($all|length), ($list):$all[($page-1)*100:$page*100]}' "$MOCK/queue.json")
+  tag="W/\"$(cksum <<<"$body" | tr -d ' ')\""
+  if [ "$etag" = "If-None-Match: $tag" ]; then
+    echo 304 >> "$MOCK/http"
+    printf 'HTTP/2.0 304 Not Modified\r\n\r\n'
+    exit 1
+  fi
+  echo 200 >> "$MOCK/http"
+  printf 'HTTP/2.0 200 OK\r\nEtag: %s\r\n\r\n' "$tag"
+  jq -r "$filter" <<<"$body"
+}
 case "$2" in
  user) echo a;;
  repos/a/public) printf 'a/public\t1\t23\tfalse\tfalse\tfalse\n';;
@@ -11,6 +27,12 @@ case "$2" in
      printf '%s\t%s\tonline\t%s\t%s\n' "${RID:-7}" "${NAME:-orb-22}" "${BUSY:-false}" "${LABEL:-orbstack}"
    fi ;;
  repos/actions/runner/releases/latest) printf 'v2.300.0\tsha256:%064d\n' 0;;
+ repos/a/b/actions/runs\?status=*)
+   key=${2#*status=}
+   queue "$2" "${key%%&*}" workflow_runs "${@:3}" ;;
+ repos/a/b/actions/runs/*/jobs\?*)
+   key=${2#*/runs/}
+   queue "$2" "${key%%/*}" jobs "${@:3}" ;;
  --method) echo fake-secret;;
  *) exit 1;;
 esac

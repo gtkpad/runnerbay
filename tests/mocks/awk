@@ -1,0 +1,4 @@
+#!/bin/bash
+# Fixa a memória do host Linux simulado.
+if [ "${!#}" != /proc/meminfo ]; then exec /usr/bin/awk "$@"; fi
+echo "MemTotal:       ${MEMORY_KB:-16000000} kB" | /usr/bin/awk "${@:1:$#-1}"

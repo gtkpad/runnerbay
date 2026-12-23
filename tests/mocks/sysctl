@@ -1,6 +1,6 @@
 #!/bin/bash
-if [ "$#" -eq 2 ] && [ "$1" = -n ] && [ "$2" = hw.memsize ]; then
-  printf '%s\n' 17179869184
-else
-  exec /usr/sbin/sysctl "$@"
-fi
+case "$*" in
+  '-n hw.memsize') echo 17179869184 ;;
+  hw.memsize) echo 'hw.memsize: 17179869184' ;;
+  *) exec /usr/sbin/sysctl "$@" ;;
+esac

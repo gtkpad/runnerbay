@@ -1,6 +1,6 @@
 #!/bin/bash
-# RunnerBay CLI. Execute no macOS com bash, sem sudo.
-# Compatível com o Bash 3.2 do macOS. Nenhum login interativo no Linux.
+# RunnerBay CLI. Execute no macOS ou no Linux com bash, sem sudo.
+# Compatível com o Bash 3.2 do macOS.
 set +x
 set -euo pipefail
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.orbstack/bin:/Applications/UTM.app/Contents/MacOS:/Applications/OrbStack.app/Contents/MacOS/bin"
@@ -11,12 +11,33 @@ log() { printf '\n→ %s\n' "$*"; }
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
 }
+detect_host() {
+  case "$(uname -s)" in
+    Darwin) host=macos ;;
+    Linux) host=linux ;;
+    *) fail 'Execute no Mac ou no Linux.' ;;
+  esac
+  case "$(uname -m)" in
+    x86_64) host_arch=x64 ;;
+    arm64|aarch64) host_arch=arm64 ;;
+    *) fail 'Arquitetura não suportada. Use x64 ou ARM64.' ;;
+  esac
+  [ "$(id -u)" != 0 ] || fail 'Execute sem sudo, com seu usuário.'
+}
+need_apt() {
+  local tool missing=''
+  [ "$host" = linux ] || return 0
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+  done
+  [ -z "$missing" ] || fail "Ferramenta ausente. Execute: sudo apt install$missing"
+}
 need_brew() {
   command -v brew >/dev/null 2>&1 || fail 'Para instalar ferramentas ausentes, instale o Homebrew em https://brew.sh ou instale gh e OrbStack diretamente.'
 }
 usage() {
   cat <<'HELP'
-RunnerBay — runners privados no Mac
+RunnerBay — runners privados no Mac e no Linux
   runnerbay --version
   runnerbay skill [--help]  Guia offline e instalação opcional para agentes de IA
   runnerbay doctor [--os SISTEMA]
@@ -38,15 +59,18 @@ HELP
 
 doctor() {
   uname -sm
-  if [ "$mode" = native ]; then native_check; capacity; return; fi
-  if [ "$mode" = container ]; then docker_check; capacity; return; fi
-  sysctl hw.memsize
+  if [ "$mode" != vm ]; then "$provider"_check; capacity; return; fi
+  if [ "$host" = linux ]; then awk '/^MemTotal:/' /proc/meminfo; else sysctl hw.memsize; fi
   df -h "$HOME" "${TMPDIR:-/tmp}"
-  for tool in gh jq python3 orb tart utmctl; do command -v "$tool" || echo "$tool ausente"; done
-  if command -v tart >/dev/null; then tart --version || echo 'Tart inválido'; fi
-  if command -v utmctl >/dev/null; then utmctl exec --help | grep -q -- '--input' || echo 'Atualize UTM'; fi
-  if [ "$(uname -m)" != arm64 ]; then echo 'Tart e UTM exigem Apple Silicon.'; fi
-  if [ ! -f "${RUNNERBAY_WINDOWS_ISO:-}" ]; then echo 'ISO Windows ausente.'; fi
+  if [ "$host" = linux ]; then
+    for tool in gh jq python3; do command -v "$tool" || echo "$tool ausente. Execute: sudo apt install $tool"; done
+  else
+    for tool in gh jq python3 orb tart utmctl; do command -v "$tool" || echo "$tool ausente"; done
+    if command -v tart >/dev/null; then tart --version || echo 'Tart inválido'; fi
+    if command -v utmctl >/dev/null; then utmctl exec --help | grep -q -- '--input' || echo 'Atualize UTM'; fi
+    if [ "$(uname -m)" != arm64 ]; then echo 'Tart e UTM exigem Apple Silicon.'; fi
+    if [ ! -f "${RUNNERBAY_WINDOWS_ISO:-}" ]; then echo 'ISO Windows ausente.'; fi
+  fi
   gh api user --jq .login || echo 'Confira a autenticação.'
   for os in ${systems//,/ }; do
     resolve_provider
@@ -69,9 +93,9 @@ main() {
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
   esac
   case "${1:-}" in -h|--help) usage; return;; esac
-  [ "$(uname -s)" = Darwin ] && [ "$(id -u)" != 0 ] || fail 'Execute no Mac sem sudo.'
+  detect_host
   case "$action" in
-    doctor) systems=linux,macos,windows ;;
+    doctor) [ "$host" = linux ] || systems=linux,macos,windows ;;
     status|start|stop|restart|logs)
       case "${1:-}" in linux|macos|windows) platform=$1; shift;; esac
       [ "$action" = status ] || [ -n "$platform" ] || fail 'Informe o sistema.' ;;
@@ -99,6 +123,7 @@ main() {
       [ $((all+shared+patch)) = 0 ] && [ "$count" -le 1 ] || fail 'Informe um único filtro.'
       filter=${targets[0]:-}
       if [ -n "$platform" ]; then os=$platform; resolve_provider; fi
+      need_apt gh jq
       case "$action" in status|logs) ;; *) lock;; esac
       operate; return ;;
   esac
@@ -108,6 +133,7 @@ main() {
     [[ "$selected_systems" != *",$os,"* ]] || fail "Sistema repetido: $os"
     selected_systems=$selected_systems$os,
     resolve_provider
+    [ "$action:$mode" = doctor:vm ] || provider_ready
   done
   if [ "$action" = doctor ]; then
     [ $((all+count+patch+shared)) = 0 ] || fail 'Use doctor [--os SISTEMA] [--mode MODO].'
@@ -123,19 +149,21 @@ main() {
   [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
   if [ "$patch" = 1 ]; then
     [ $((all+count)) = 0 ] || fail 'Use --ajustar no clone sem listar projetos.'
+    need_apt git python3
     python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))'
   fi
   if [ "$action:$mode" = install:native ]; then
-    [ "$count" = 1 ] && [ "$systems" = macos ] || fail 'Use install dono/repo --os macos --mode native.'
+    [ "$count" = 1 ] && [ "$systems" = "$host" ] || fail "Use install dono/repo --os $host --mode native."
   elif [ "$action" = install ]; then
     [[ "$systems" != *,* && $((all+count+patch+shared)) = 0 ]] || fail 'Use install --os SISTEMA.'
   fi
+  need_apt gh jq
   lock
   command -v jq >/dev/null || { need_brew; brew install jq; }
   authenticate
   if [ "$action" = install ]; then
     os=$systems; resolve_provider; prepare
-    if [ "$mode" = native ]; then metadata "${targets[0]}"; identity; native_install; fi
+    if [ "$mode" = native ]; then metadata "${targets[0]}"; identity; "$provider"_install; fi
     return
   fi
   select_targets
@@ -250,7 +278,7 @@ skill() {
     --status) [ -z "$scope" ] || fail 'O status da skill já inclui os dois escopos.' ;;
     --install|--uninstall)
       [ -n "$scope" ] || fail 'Informe --global ou --local.'
-      [ "$(uname -s)" = Darwin ] && [ "$(id -u)" != 0 ] || fail 'Execute no Mac sem sudo.' ;;
+      detect_host ;;
     *) fail 'Informe --install, --uninstall ou --status.' ;;
   esac
   case "${target:-all}" in all) names=(agents claude) ;; *) names=("$target") ;; esac
@@ -307,8 +335,9 @@ authenticate() {
   fi
   if ! gh api user --silent 2>/dev/null; then
     [ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || fail 'O token definido no ambiente não autenticou no GitHub. Confira GH_TOKEN ou GITHUB_TOKEN.'
-    log 'Autorize o GitHub CLI no navegador do Mac'
-    gh auth login --hostname github.com --web --git-protocol https --skip-ssh-key
+    log 'Autorize o GitHub CLI no navegador'
+    # O navegador aberto pelo gh herdaria o descritor do flock e manteria o bloqueio.
+    gh auth login --hostname github.com --web --git-protocol https --skip-ssh-key 9>&-
   fi
   account=$(gh api user --jq '.login')
   log "Conta ativa no GitHub: $account"
@@ -417,16 +446,31 @@ lock() {
   [ ! -L "$root" ] || fail 'Inventário é um link.'
   mkdir -p "$root"
   chmod 700 "$root"
+  if [ "$host" = linux ]; then
+    exec 9>>"$root/lock"
+    flock -n 9 || fail 'Outra operação em execução.'
+    return
+  fi
   shlock -p "$$" -f "$root/lock" || fail 'Outra operação em execução.'
   trap 'rm -f "$root/lock"' EXIT
 }
 
 resolve_provider() {
-  case "$mode:$os" in
-    native:macos) provider=native ;;
-    container:linux) provider=docker ;;
-    vm:linux|vm:macos|vm:windows) provider=$os ;;
+  case "$host:$mode:$os" in
+    linux:*:macos) fail 'Runner macOS exige um Mac como host.' ;;
+    linux:*:windows) fail 'Runner Windows ainda não é suportado em host Linux.' ;;
+    linux:native:linux) provider=systemd ;;
+    macos:native:macos) provider=native ;;
+    *:container:linux) provider=docker ;;
+    *:vm:linux|*:vm:macos|*:vm:windows) provider=$os ;;
     *) fail "Combinação incompatível: $os / $mode" ;;
+  esac
+}
+
+# Retire daqui cada provedor que passar a funcionar em host Linux.
+provider_ready() {
+  case "$host:$provider" in
+    linux:linux|linux:docker|linux:systemd) fail "O modo $mode ainda não está disponível em host Linux." ;;
   esac
 }
 
@@ -450,6 +494,16 @@ identity() {
     runner_name=$machine
     label=runnerbay-$os-$mode-arm64
     file=$root/$os-$mode-$repo_id.json
+  fi
+  if [ "$host" = linux ]; then
+    label=runnerbay-linux-$host_arch
+    runner_name=runnerbay-linux-$repo_id
+    if [ "$mode" != vm ]; then
+      label=runnerbay-linux-$mode-$host_arch
+      runner_name=$label-$repo_id
+    fi
+    machine=$runner_name
+    if [ "$shared" = 1 ]; then machine=runnerbay-linux-user-$owner_id; fi
   fi
 }
 
@@ -477,13 +531,18 @@ load() {
   runner_id=$saved
 }
 capacity() {
-  local disk ram path
+  local disk ram path memory
   case "$provider" in
-    native|linux|docker) disk=8; ram=4 ;;
+    native|systemd|linux|docker) disk=8; ram=4 ;;
     macos) disk=80; ram=12 ;;
     windows) disk=96; ram=12 ;;
   esac
-  [ "$(sysctl -n hw.memsize)" -ge "$((ram*1073741824))" ] || fail "RAM mínima: $ram GiB."
+  if [ "$host" = linux ]; then
+    memory=$(($(awk '/^MemTotal:/ {print $2}' /proc/meminfo)*1024))
+  else
+    memory=$(sysctl -n hw.memsize)
+  fi
+  [ "$memory" -ge "$((ram*1073741824))" ] || fail "RAM mínima: $ram GiB."
   local storage=$HOME
   if [ "$provider" = macos ]; then storage=${TART_HOME:-$HOME}; fi
   for path in "$storage" "${TMPDIR:-/tmp}"; do
@@ -504,6 +563,7 @@ prepare() {
 }
 
 power_state() {
+  provider_ready
   "$provider"_power
   case "$power" in running|stopped|absent) ;; *) fail "Estado desconhecido: $power";; esac
 }

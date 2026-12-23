@@ -1,0 +1,9 @@
+#!/bin/bash
+os=${HOST_OS:-$(/usr/bin/uname -s)}
+arch=${HOST_ARCH:-$(/usr/bin/uname -m)}
+case "$*" in
+  -s) echo "$os" ;;
+  -m) echo "$arch" ;;
+  -sm) echo "$os $arch" ;;
+  *) exec /usr/bin/uname "$@" ;;
+esac

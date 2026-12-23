@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export ZDOTDIR=$tmp HOME=$tmp SHELL=/bin/zsh PATH="$PWD/tests/mocks:$PATH" MOCK=$tmp
+export HOST_OS=Darwin HOST_ARCH=arm64
 unset GH_TOKEN GITHUB_TOKEN
 echo running > "$tmp/power"
 echo stopped > "$tmp/mac"
@@ -204,6 +205,164 @@ grep -q 'privado ativo' "$tmp/out"
 reject "$cli" start linux a/b
 grep -q 'privado ativo' "$tmp/out"
 [ "$(cat "$tmp/power")" = stopped ]
+unset VM OWNER
+
+"$cli" doctor > "$tmp/doctor"
+for os in linux macos windows; do grep -q "^$os: " "$tmp/doctor"; done
+mkdir "$tmp/mac-bash"
+HOME=$tmp/mac-bash SHELL=/bin/bash bash install.sh
+grep -q '>>> runnerbay PATH' "$tmp/mac-bash/.bash_profile"
+[ ! -e "$tmp/mac-bash/.bashrc" ]
+shlock -p "$$" -f "$tmp/.config/runnerbay/lock"
+reject "$cli" stop linux
+grep -q 'Outra operação' "$tmp/out"
+rm "$tmp/.config/runnerbay/lock"
+
+mkdir "$tmp/root"
+printf '#!/bin/bash\necho 0\n' > "$tmp/root/id"
+chmod 755 "$tmp/root/id"
+for HOST_OS in Darwin Linux; do
+  PATH="$tmp/root:$PATH" reject "$cli" status
+  grep -q 'sem sudo' "$tmp/out"
+done
+HOST_OS=FreeBSD
+"$cli" --version
+"$cli" --help >/dev/null
+"$cli" skill >/dev/null
+reject "$cli" status
+grep -q 'no Mac ou no Linux' "$tmp/out"
+reject "$cli" skill --install --global
+reject bash install.sh
+HOST_OS=Darwin
+
+# Colunas: modo, sistema, compartilhamento, provedor, máquina, runner, etiqueta e inventário.
+identities() (
+  source src/cli.sh
+  source src/inventory.sh
+  root=/inventario; repo_id=22; owner_id=1
+  detect_host
+  while read -r mode os shared expected; do
+    identity
+    if [ "$provider $machine $runner_name $label ${file##*/}" != "$expected" ]; then
+      echo "Identidade inesperada: $provider $machine $runner_name $label $file"; exit 1
+    fi
+  done
+)
+for HOST_ARCH in x86_64 arm64; do
+  identities <<'CASES'
+vm linux 0 linux gha-repo-22 orb-22 orbstack linux-22.json
+vm linux 1 linux gha-user-1 orb-22 orbstack linux-22.json
+vm macos 0 macos runnerbay-macos-22 runnerbay-macos-22 runnerbay-macos-arm64 macos-22.json
+vm windows 0 windows runnerbay-windows-22 runnerbay-windows-22 runnerbay-windows-arm64 windows-22.json
+container linux 0 docker runnerbay-linux-container-22 runnerbay-linux-container-22 runnerbay-linux-container-arm64 linux-container-22.json
+native macos 0 native runnerbay-macos-native-22 runnerbay-macos-native-22 runnerbay-macos-native-arm64 macos-native-22.json
+CASES
+done
+
+(
+  export HOST_OS=Linux HOME=$tmp/linux MOCK=$tmp/linux SHELL=/bin/bash
+  for pair in x86_64:x64 aarch64:arm64 arm64:arm64; do
+    arch=${pair#*:}
+    HOST_ARCH=${pair%:*} identities <<CASES
+vm linux 0 linux runnerbay-linux-22 runnerbay-linux-22 runnerbay-linux-$arch linux-22.json
+vm linux 1 linux runnerbay-linux-user-1 runnerbay-linux-22 runnerbay-linux-$arch linux-22.json
+container linux 0 docker runnerbay-linux-container-$arch-22 runnerbay-linux-container-$arch-22 runnerbay-linux-container-$arch linux-container-22.json
+native linux 0 systemd runnerbay-linux-native-$arch-22 runnerbay-linux-native-$arch-22 runnerbay-linux-native-$arch linux-native-22.json
+CASES
+  done
+  HOST_ARCH=x86_64
+  mkdir "$HOME"
+  touch "$HOME/.bash_profile"
+  bash install.sh
+  bash install.sh
+  [ "$(grep -c '>>> runnerbay PATH' "$HOME/.bashrc")" = 1 ]
+  [ ! -s "$HOME/.bash_profile" ]
+  rm "$HOME/.bashrc"
+  SHELL='' bash install.sh
+  grep -q '>>> runnerbay PATH' "$HOME/.bashrc"
+  cli=$HOME/.local/bin/runnerbay
+  HOST_ARCH=riscv64 reject "$cli" status
+  grep -q 'Arquitetura' "$tmp/out"
+
+  for mode in vm container native; do
+    for action in 'register a/b' install doctor; do
+      reject "$cli" $action --os macos --mode "$mode"
+      grep -q 'exige um Mac' "$tmp/out"
+      reject "$cli" $action --os windows --mode "$mode"
+      grep -q 'ainda não é suportado em host Linux' "$tmp/out"
+    done
+    reject "$cli" register a/b --mode "$mode"
+    grep -q "modo $mode ainda não está disponível" "$tmp/out"
+  done
+  reject "$cli" register a/b --os linux,macos
+  reject "$cli" stop macos
+  grep -q 'exige um Mac' "$tmp/out"
+  "$cli" status | grep 'Nenhum registro'
+  [ ! -e "$HOME/calls" ] && [ ! -e "$HOME/.config" ] || exit 1
+
+  "$cli" doctor > "$HOME/doctor"
+  grep -q '^linux: capacidade suficiente$' "$HOME/doctor"
+  if grep -Eq '^(macos|windows): |ISO|Apple' "$HOME/doctor"; then exit 1; fi
+  [ "$(cat "$HOME/calls")" = 'api user --jq .login' ]
+  MEMORY_KB=4194303 "$cli" doctor 2>&1 | grep 'RAM mínima: 4 GiB'
+  SPACE=2 "$cli" doctor 2>&1 | grep 'Requer 8 GiB livres'
+  if (source src/cli.sh; detect_host; need_apt bash ausente-a ausente-b) 2>"$tmp/out"; then exit 1; fi
+  grep -q 'Execute: sudo apt install ausente-a ausente-b$' "$tmp/out"
+
+  inventory=$HOME/.config/runnerbay
+  mkdir "$HOME/.config"
+  ln -s "$tmp" "$inventory"
+  reject "$cli" stop linux
+  grep -q 'Inventário é um link' "$tmp/out"
+  rm "$inventory"
+  reject "$cli" stop linux
+  grep -q 'Nenhuma instalação' "$tmp/out"
+  (
+    exec 8>>"$inventory/lock"
+    flock -n 8
+    reject "$cli" stop linux
+    grep -q 'Outra operação' "$tmp/out"
+  )
+  reject "$cli" stop linux
+  grep -q 'Nenhuma instalação' "$tmp/out"
+  [ -f "$inventory/lock" ]
+  # O navegador aberto no login não pode herdar o bloqueio.
+  (
+    source src/cli.sh
+    source src/inventory.sh
+    source src/github.sh
+    gh() {
+      case "$*" in
+        *--silent) return 1 ;;
+        'auth login'*) if { true >&9; } 2>/dev/null; then echo 'Bloqueio herdado'; exit 1; fi ;;
+        *) echo a ;;
+      esac
+    }
+    root=$inventory
+    detect_host
+    lock
+    authenticate
+    true >&9
+  )
+  # Um inventário copiado do Mac é recusado antes de consultar provedores.
+  : > "$HOME/calls"
+  cp "$tmp/previous/linux-22.json" "$inventory/"
+  reject "$cli" status
+  grep -q 'Inventário inconsistente' "$tmp/out"
+  jq '.machine="runnerbay-linux-22"' "$tmp/previous/linux-22.json" > "$inventory/linux-22.json"
+  reject "$cli" start linux
+  grep -q 'ainda não está disponível' "$tmp/out"
+  rm "$inventory/linux-22.json"
+  cp "$tmp/previous/macos-22.json" "$inventory/"
+  reject "$cli" status
+  grep -q 'exige um Mac' "$tmp/out"
+  [ ! -s "$HOME/calls" ]
+
+  "$cli" skill --install --global
+  "$cli" skill --status | grep -c ': instalada$'
+  "$cli" skill --uninstall --global
+  [ ! -e "$HOME/.claude/skills/runnerbay" ]
+)
 echo 'smoke OK'
 bash tests/workflows.sh
 mkdir "$tmp/seed"

@@ -88,7 +88,7 @@ skill() {
     --status) [ -z "$scope" ] || fail 'O status da skill já inclui os dois escopos.' ;;
     --install|--uninstall)
       [ -n "$scope" ] || fail 'Informe --global ou --local.'
-      [ "$(uname -s)" = Darwin ] && [ "$(id -u)" != 0 ] || fail 'Execute no Mac sem sudo.' ;;
+      detect_host ;;
     *) fail 'Informe --install, --uninstall ou --status.' ;;
   esac
   case "${target:-all}" in all) names=(agents claude) ;; *) names=("$target") ;; esac

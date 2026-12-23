@@ -21,7 +21,7 @@ Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usa
 Use um Mac Intel ou Apple Silicon, ou Debian 13 x64 ou ARM64, com Bash e curl. Escolha uma tag na [página de releases](https://github.com/gtkpad/runnerbay/releases/latest). Antes de executar código remoto, confira o repositório de origem. O suporte a host Linux começa na `v0.2.0`.
 
 ```bash
-TAG=v0.1.0
+TAG=v0.2.0
 curl -fsSL "https://raw.githubusercontent.com/gtkpad/runnerbay/$TAG/install.sh" | bash -s -- gtkpad/runnerbay "$TAG"
 ```
 

@@ -7,7 +7,7 @@ Para jobs simples de linha de comando. Os comandos são iguais nos dois hosts.
 | Docker | OrbStack, já iniciado, na VM Linux compartilhada | [Docker do host](linux.md#docker-rootless-para-o-modo-container), de preferência rootless |
 | Limites | 2 CPUs, 4 GiB e 512 processos | Até 4 CPUs, 8 GiB e 512 processos |
 | Etiqueta | `runnerbay-linux-container-arm64` | `runnerbay-linux-container-x64` ou `-arm64` |
-| Jobs reais | [Validados](#validação-em-apple-silicon) | Veja a [validação do host Linux](linux.md#validação) |
+| Jobs reais | [Validados](#validação-em-apple-silicon) | [Validados em x64](linux.md#validação) |
 
 O RunnerBay escolhe o socket local, independentemente do contexto Docker ativo.
 

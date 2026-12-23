@@ -307,6 +307,8 @@ CASES
   [ "$(cat "$HOME/calls")" = 'api user --jq .login' ]
   MEMORY_KB=4194303 "$cli" doctor 2>&1 | grep 'RAM mínima: 4 GiB'
   SPACE=2 "$cli" doctor 2>&1 | grep 'Requer 8 GiB livres'
+  SMALL_PATH=${TMPDIR:-/tmp} "$cli" doctor | grep 'linux: capacidade suficiente'
+  HOST_OS=Darwin HOST_ARCH=arm64 SMALL_PATH=${TMPDIR:-/tmp} "$cli" doctor --os linux 2>&1 | grep 'Requer 8 GiB livres'
   if (source src/cli.sh; detect_host; need_apt bash ausente-a ausente-b) 2>"$tmp/out"; then exit 1; fi
   grep -q 'Execute: sudo apt install ausente-a ausente-b$' "$tmp/out"
 

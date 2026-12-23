@@ -1,2 +1,4 @@
 #!/bin/bash
-echo "disk 0 0 ${SPACE:-200000000} 0 /"
+free=${SPACE:-200000000}
+if [ "${!#}" = "${SMALL_PATH:-}" ]; then free=2; fi
+echo "disk 0 0 $free 0 /"

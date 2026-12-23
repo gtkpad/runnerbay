@@ -13,8 +13,11 @@ capacity() {
   [ "$memory" -ge "$((ram*1073741824))" ] || fail "RAM mínima: $ram GiB."
   local storage=$HOME temporary=${TMPDIR:-/tmp}
   if [ "$provider" = macos ]; then storage=${TART_HOME:-$HOME}; fi
-  # O runner grava só em /var/lib, e o /tmp do Debian 13 é um tmpfs limitado pela RAM.
-  if [ "$provider" = systemd ]; then storage=/var/lib; temporary=$storage; fi
+  # Nenhum provedor do Linux grava em /tmp, que no Debian 13 é um tmpfs limitado pela RAM.
+  if [ "$host" = linux ]; then
+    [ "$provider" = docker ] || storage=/var/lib
+    temporary=$storage
+  fi
   for path in "$storage" "$temporary"; do
     [ "$(df -Pk "$path" | awk 'END {print $4}')" -ge "$((disk*1048576))" ] || fail "Requer $disk GiB livres em $path."
   done

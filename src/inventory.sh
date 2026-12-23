@@ -47,11 +47,8 @@ identity() {
   fi
   if [ "$host" = linux ]; then
     label=runnerbay-linux-$host_arch
-    runner_name=runnerbay-linux-$repo_id
-    if [ "$mode" != vm ]; then
-      label=runnerbay-linux-$mode-$host_arch
-      runner_name=$label-$repo_id
-    fi
+    if [ "$mode" != vm ]; then label=runnerbay-linux-$mode-$host_arch; fi
+    runner_name=$label-$repo_id
     machine=$runner_name
     if [ "$shared" = 1 ]; then machine=runnerbay-linux-user-$owner_id; fi
   fi

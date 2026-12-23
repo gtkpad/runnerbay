@@ -264,8 +264,8 @@ done
   for pair in x86_64:x64 aarch64:arm64 arm64:arm64; do
     arch=${pair#*:}
     HOST_ARCH=${pair%:*} identities <<CASES
-vm linux 0 linux runnerbay-linux-22 runnerbay-linux-22 runnerbay-linux-$arch linux-22.json
-vm linux 1 linux runnerbay-linux-user-1 runnerbay-linux-22 runnerbay-linux-$arch linux-22.json
+vm linux 0 linux runnerbay-linux-$arch-22 runnerbay-linux-$arch-22 runnerbay-linux-$arch linux-22.json
+vm linux 1 linux runnerbay-linux-user-1 runnerbay-linux-$arch-22 runnerbay-linux-$arch linux-22.json
 container linux 0 docker runnerbay-linux-container-$arch-22 runnerbay-linux-container-$arch-22 runnerbay-linux-container-$arch linux-container-22.json
 native linux 0 systemd runnerbay-linux-native-$arch-22 runnerbay-linux-native-$arch-22 runnerbay-linux-native-$arch linux-native-22.json
 CASES
@@ -376,7 +376,7 @@ RULES
   grep -q 'exige um Mac' "$tmp/out"
   [ ! -s "$HOME/calls" ]
 
-  export NAME=runnerbay-linux-22 LABEL=runnerbay-linux-x64
+  export NAME=runnerbay-linux-x64-22 LABEL=runnerbay-linux-x64
   rm "$inventory/macos-22.json"
   touch "$HOME/removed"
   NO_KVM=1 reject "$cli" register a/b
@@ -387,9 +387,9 @@ RULES
   grep -Fq 'sudo apt install incus && sudo usermod -aG incus "$USER"' "$tmp/out"
   [ ! -e "$HOME/power" ]
   CPUS=2 NO_NETWORK=IPv4 reject "$cli" register a/b
-  grep -q 'runnerbay-linux-22 está sem IPv4' "$tmp/out"
+  grep -q 'runnerbay-linux-x64-22 está sem IPv4' "$tmp/out"
   grep -q 'route allow in on incusbr-7 out on eth0 from 10.7.0.0/24' "$tmp/out"
-  grep -Fxq 'incus launch images:ubuntu/24.04 runnerbay-linux-22 --vm -q -c limits.cpu=2 -c limits.memory=8GiB -c user.runnerbay-owner=repo-22 -d root,size=64GiB' "$HOME/calls"
+  grep -Fxq 'incus launch images:ubuntu/24.04 runnerbay-linux-x64-22 --vm -q -c limits.cpu=2 -c limits.memory=8GiB -c user.runnerbay-owner=repo-22 -d root,size=64GiB' "$HOME/calls"
   [ ! -e "$HOME/runner" ] && [ ! -e "$inventory/linux-22.json" ] || exit 1
 
   # A VM que ficou sem rede é aproveitada na nova tentativa.
@@ -397,9 +397,9 @@ RULES
   "$cli" register a/b | grep '1 de 1'
   [ "$(grep -c '^incus launch ' "$HOME/calls")" = 1 ]
   [ "$(grep -c 'exec ./config.sh' "$HOME/calls")" = 1 ]
-  grep -q ' _ /home/gha22/actions-runner a/b runnerbay-linux-22 runnerbay-linux-x64$' "$HOME/calls"
+  grep -q ' _ /home/gha22/actions-runner a/b runnerbay-linux-x64-22 runnerbay-linux-x64$' "$HOME/calls"
   if grep -r fake-secret "$HOME/calls" "$inventory"; then exit 1; fi
-  jq -e '.machine=="runnerbay-linux-22" and .runner=="7"' "$inventory/linux-22.json" >/dev/null
+  jq -e '.machine=="runnerbay-linux-x64-22" and .runner=="7"' "$inventory/linux-22.json" >/dev/null
   BOOT=degraded "$cli" register a/b
   DISK=4000000000 reject "$cli" register a/b
   grep -q 'não foi expandido' "$tmp/out"
@@ -407,7 +407,13 @@ RULES
   grep -q 'Propriedade inválida' "$tmp/out"
   GUEST_ARCH=arm64 reject "$cli" register a/b
   grep -q 'Arquitetura Linux incompatível' "$tmp/out"
-  HOST_ARCH=aarch64 GUEST_ARCH=arm64 LABEL=runnerbay-linux-arm64 "$cli" status | grep 'serviço=active'
+  HOST_ARCH=aarch64 reject "$cli" status
+  grep -q 'Inventário inconsistente' "$tmp/out"
+  cp "$inventory/linux-22.json" "$tmp/x64-entry"
+  sed 's/x64/arm64/' "$tmp/x64-entry" > "$inventory/linux-22.json"
+  HOST_ARCH=aarch64 GUEST_ARCH=arm64 LABEL=runnerbay-linux-arm64 NAME=runnerbay-linux-arm64-22 VM=runnerbay-linux-arm64-22 \
+    "$cli" status | grep 'serviço=active'
+  cp "$tmp/x64-entry" "$inventory/linux-22.json"
   VM_TYPE=container reject "$cli" status
   VM_OS=Debian reject "$cli" status
   VM=outra "$cli" status | grep 'máquina=absent'

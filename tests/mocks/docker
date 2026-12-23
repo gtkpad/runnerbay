@@ -36,7 +36,7 @@ case "$1" in
     if [ "$3" = --format ]; then cat "$MOCK/state"; exit; fi
     cat <<JSON
 [{"Image":"${IMAGE_ID:-$(cat "$MOCK/image")}","Name":"/$NAME","Config":{"Image":"$(cat "$MOCK/image")","User":"1001:1001","Labels":{"runnerbay.repo":"1/22"}},
-"Mounts":${MOUNTS:-[]},"NetworkSettings":{"Networks":{"bridge":{}}},"HostConfig":{"Privileged":${PRIV:-false},"NetworkMode":"bridge",
+"Mounts":${MOUNTS:-[]},"NetworkSettings":{"Networks":{"${NETWORK:-bridge}":{}}},"HostConfig":{"Privileged":${PRIV:-false},"NetworkMode":"${NETWORK:-bridge}","CapAdd":${CAP_ADD:-null},"Devices":${DEVICES:-null},
 "CapDrop":["ALL"],"SecurityOpt":["no-new-privileges"],"PidMode":"","IpcMode":"private","NanoCpus":${NANO:-$(cat "$MOCK/cpus")},
 "Memory":${MEMORY:-$(cat "$MOCK/memory")},"PidsLimit":${PIDS:-$(cat "$MOCK/pids")},"RestartPolicy":{"Name":"unless-stopped"}},"State":{"Status":"$(cat "$MOCK/state")"}}]
 JSON

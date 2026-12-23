@@ -25,9 +25,11 @@ A [imagem oficial do runner](https://github.com/actions/runner/pkgs/container/ac
 
 Os manifestos ARM64 e x64 da versão 2.339.0 estão fixados por digest no provedor. Cada projeto recebe um container persistente com UID/GID 1001, sem capacidades adicionais, com elevação bloqueada, sem volumes ou socket Docker. A rede bridge permite tráfego de saída e pode alcançar serviços da rede local.
 
-O container aguarda a confirmação do registro antes de executar o listener. A política `unless-stopped` respeita a parada manual. Antes de cada job o hook limpa o workspace padrão do projeto. Outros diretórios, caches e as credenciais do runner persistem na camada gravável. A imagem inicial fixada não congela as atualizações automáticas do agente.
+O container aguarda a confirmação do registro antes de executar o listener. A política `unless-stopped` respeita a parada manual. Antes de cada job o hook limpa o workspace padrão do projeto, inclusive pastas somente leitura. Outros diretórios, caches e as credenciais do runner persistem na camada gravável. A imagem inicial fixada não congela as atualizações automáticas do agente.
 
-Não remova nem recrie o container para atualizar a CLI. Se o ID, digest ou configuração divergir, confira o inventário e o registro remoto. Em caso de falha antes de salvar o inventário, a CLI recusa adotar automaticamente um container de mesmo nome.
+O limite de memória não inclui swap. Se o host tiver swap, o container pode usar uma quantidade adicional igual ao limite. O log do container tem rotação e guarda até 100 MB. Containers criados antes da v0.2.0 mantêm o log sem rotação até serem recriados.
+
+Não remova nem recrie o container para atualizar a CLI. Se o ID, digest ou configuração divergir, confira o inventário e o registro remoto. Em caso de falha antes de salvar o inventário, a CLI recusa adotar automaticamente um container de mesmo nome e mostra o comando para removê-lo.
 
 ## Validação em Apple Silicon
 

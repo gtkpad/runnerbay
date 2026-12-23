@@ -53,8 +53,13 @@ clean_workspace() {
   mkdir -p "$work" "$1/outside"
   touch "$work/.dirty" "$1/outside/keep"
   ln -s "$1/outside" "$work/link"
+  mkdir -p "$work/readonly/locked"
+  touch "$work/readonly/locked/file"
+  chmod 000 "$work/readonly/locked"
+  chmod 500 "$work/readonly" "$work" "$1/outside"
   GITHUB_REPOSITORY=a/b bash "$1/CLEAN"
-  [ ! -e "$work/.dirty" ] && [ ! -L "$work/link" ] || exit 1
+  [ -z "$(ls -A "$work")" ] && [ ! -w "$1/outside" ] || exit 1
+  chmod 700 "$1/outside"
   rmdir "$work"
   ln -s "$1/outside" "$work"
   if GITHUB_REPOSITORY=a/b bash "$1/CLEAN"; then exit 1; fi

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tmp=$(mktemp -d)
+tmp=$(cd -P "$(mktemp -d)" && pwd)
 trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp PATH="$PWD/tests/mocks:$PATH" MOCK=$tmp
 export HOST_OS=Darwin HOST_ARCH=arm64
@@ -19,8 +19,17 @@ touch "$tmp/removed"
 BUILD_ERROR=1 reject "$cli" register a/b --mode container
 [ ! -f "$tmp/state" ]
 "$cli" register a/b --mode container
+# Repetir o registro atualiza a limpeza de um container já existente.
+rm "$tmp/clean.sh"
 "$cli" register a/b --mode container
-grep '^create ' "$tmp/calls" | grep -q -- '--cpus 2 --memory 4g --pids-limit 512 '
+work=$tmp/_work/b/b
+mkdir -p "$work/readonly"
+touch "$work/readonly/file"
+chmod 500 "$work/readonly"
+sed "s|/home/runner|$tmp|" "$tmp/clean.sh" > "$tmp/clean-local.sh"
+GITHUB_REPOSITORY=a/b bash "$tmp/clean-local.sh"
+[ -z "$(ls -A "$work")" ]
+grep '^create ' "$tmp/calls" | grep -q -- '--cpus 2 --memory 4g --pids-limit 512 --log-driver local '
 [ "$(grep -c '^create ' "$tmp/calls")" = 1 ]
 grep -Eq '^FROM ghcr.io/actions/actions-runner@sha256:[a-f0-9]{64}$' "$tmp/Dockerfile"
 grep -q '^USER 1001:1001' "$tmp/Dockerfile"
@@ -46,6 +55,10 @@ ARCHIVED=true reject "$cli" start linux --mode container
 "$cli" start linux --mode container
 "$cli" logs linux --mode container
 entry=$tmp/.config/runnerbay/linux-container-22.json
+mv "$entry" "$tmp/saved-entry"
+reject "$cli" register a/b --mode container
+grep -q 'docker --host unix://.*/docker.sock rm -f runnerbay-linux-container-22' "$tmp/out"
+mv "$tmp/saved-entry" "$entry"
 jq -e --arg image "$(cat "$tmp/image")" '.image==$image' "$entry" >/dev/null
 jq 'del(.image)' "$entry" > "$tmp/old-entry"
 cp "$tmp/old-entry" "$entry"
@@ -108,7 +121,7 @@ linux_host() (
   grep -q 'Execute: sudo loginctl enable-linger' "$tmp/out"
   "$cli" register a/b --mode container
   [ "$(grep -c '^create ' "$MOCK/calls")" = 1 ]
-  grep '^create ' "$MOCK/calls" | grep -q -- "--cpus $cpus --memory 8g --pids-limit 512 --restart unless-stopped "
+  grep '^create ' "$MOCK/calls" | grep -q -- "--cpus $cpus --memory 8g --pids-limit 512 --log-driver local --restart unless-stopped "
   grep -qx "FROM ghcr.io/actions/actions-runner@sha256:$digest" "$MOCK/Dockerfile"
   NANO=$((cpus*1000000000+1)) reject "$cli" stop linux --mode container
   grep -q 'configuração insegura' "$tmp/out"

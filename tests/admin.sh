@@ -75,7 +75,7 @@ guest() { sudo -n "$@"; }
 user=gha22
 sudo -n useradd --create-home "$user"
 linux_hook
-hook=/usr/local/lib/runnerbay/workspace
+hook=/usr/local/lib/runnerbay/workspace.sh
 work=/home/$user/actions-runner/_work/b/b
 sudo -n mkdir -p "$work/root/dist" "$work/readonly" /var/tmp/outside
 sudo -n touch "$work/root/dist/file" "$work/readonly/file" /var/tmp/outside/keep
@@ -83,7 +83,9 @@ sudo -n ln -s /var/tmp/outside "$work/link"
 sudo -n chown -R "$user:" "$work/readonly"
 sudo -n chmod 500 "$work/readonly"
 sudo -n chmod 755 "/home/$user"
-as_job() { sudo -n runuser -u "$user" -- env GITHUB_REPOSITORY="$1" "$hook"; }
+# O runner só aceita hook com extensão e o executa com bash -e.
+[[ "$hook" = *.sh ]]
+as_job() { sudo -n runuser -u "$user" -- env GITHUB_REPOSITORY="$1" bash -e "$hook"; }
 as_job a/b
 sudo -n runuser -u "$user" -- rm -r "$work/root" "$work/readonly" "$work/link"
 [ "$(stat -c %U /var/tmp/outside /var/tmp/outside/keep | sort -u)" = root ]

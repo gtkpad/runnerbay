@@ -150,7 +150,7 @@ echo '# corrupt' >> "$tmp/build/runnerbay.sh"
 reject bash "$tmp/build/install.sh"
 cmp "$cli" runnerbay.sh
 "$cli" register a/b | grep '1 de 1'
-for setting in Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/runnerbay/workspace Restart=always RestartSec=5 KillMode=control-group StartLimitIntervalSec=120 StartLimitBurst=5; do
+for setting in Environment=ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/runnerbay/workspace.sh Restart=always RestartSec=5 KillMode=control-group StartLimitIntervalSec=120 StartLimitBurst=5; do
   grep -Fxq "$setting" "$tmp/service.sh"
 done
 RELOAD_FAILURE=1 reject "$cli" register a/b

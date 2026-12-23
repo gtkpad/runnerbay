@@ -1940,7 +1940,10 @@ if [ "$1" = configure ]; then
   [[ "$repo" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ && "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$sha" =~ ^[0-9a-f]{64}$ ]] || exit 1
   case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac
   # Sem .runner, a pasta é resto de uma tentativa interrompida.
-  [ ! -e runner/.runner ] || exit 1
+  if [ -e runner/.runner ]; then
+    echo "Já existe um registro em $HOME/runner. Se o runner não aparece mais no GitHub, remova a pasta e registre de novo: sudo rm -r $HOME/runner" >&2
+    exit 1
+  fi
   rm -rf runner
   mkdir runner
   cd runner

@@ -2307,13 +2307,17 @@ if mode != "vm":
     print("Revise scripts e actions externas antes de ativar o runner selecionado.")
 
 def compatible(system, fields, body):
+    def uses(tools):
+        return any(re.search(rf"\b(?:{tools})\b", line, re.I) for _, _, line in body)
+
+    # O usuário do runner não tem sudo no Linux nem no modo native.
+    if (system == "linux" or mode != "vm") and uses("sudo"):
+        return False
     if mode == "vm" and system == "linux":
         return True
     if {"container", "services"}.intersection(fields):
         return False
-    if mode != "vm" and any(re.search(r"\b(?:docker|podman)\b", line, re.I) for _, _, line in body):
-        return False
-    return True
+    return mode == "vm" or not uses("docker|podman")
 
 
 def adjust(text):

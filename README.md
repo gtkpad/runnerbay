@@ -209,7 +209,7 @@ gh variable set USE_GITHUB_RUNNER --body false
 
 Para os outros sistemas, use `runnerbay register --os macos --ajustar` ou `runnerbay register --os windows --ajustar` no clone. As etiquetas são `runnerbay-macos-arm64` e `runnerbay-windows-arm64`. Revise dependências e binários x64 antes da troca para ARM64. O ajuste aceita macos-latest, macos-14, macos-15, windows-latest, windows-2022 e windows-2025. Jobs com `container` ou `services` só são ajustados no Linux tradicional. Seleções com estratégia, chamadas reutilizáveis e expressões ficam para revisão.
 
-Para os novos modos, use `runnerbay register --os linux --mode container --ajustar` ou `runnerbay register --os macos --mode native --ajustar`. Esses comandos também preservam jobs com referências explícitas a Docker ou Podman. Revise scripts, actions externas e a origem do código antes de publicar o diff. A análise textual não inspeciona dependências indiretas. Jobs já ajustados mantêm a expressão existente.
+Para os novos modos, use `runnerbay register --os linux --mode container --ajustar` ou `runnerbay register --os macos --mode native --ajustar`. Esses comandos também preservam jobs com referências explícitas a Docker, Podman ou `sudo`. No modo `vm`, só os jobs Linux com `sudo` são preservados. Revise scripts, actions externas e a origem do código antes de publicar o diff. A análise textual não inspeciona dependências indiretas. Jobs já ajustados mantêm a expressão existente.
 
 ## Operação e diagnóstico
 

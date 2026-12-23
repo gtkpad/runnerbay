@@ -214,6 +214,7 @@ Se o runner novo falhar, volte temporariamente ao GitHub com `gh variable set US
 - `actions/setup-python` [não oferece versões](https://github.com/actions/python-versions/blob/main/versions-manifest.json) para Debian 13 e falha no modo `native`. Use [`uv`](https://docs.astral.sh/uv/guides/integration/github/). Os modos `container` e `vm` usam Ubuntu 24.04.
 - A CLI exige 4 GiB de RAM visíveis ao sistema. Uma máquina com exatos 4 GiB é recusada, pois o kernel reserva uma parte.
 - O limite de CPUs do container é fixado na criação. Se o host passar a ter menos de 4 CPUs, ou se o total mudar abaixo de 4, a CLI recusa o container. [Recrie-o](container.md#imagem-local-e-migração).
+- Raramente, uma VM trava ao desligar. O `stop` desiste após 2 minutos e mostra o comando para forçar a parada.
 - A checagem exige 8 GiB livres, mas o disco da VM pode crescer até 64 GiB. Reserve espaço para imagens e builds.
 
 ## Validação

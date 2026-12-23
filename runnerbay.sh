@@ -1564,6 +1564,10 @@ docker_power() {
   docker_check
   listing=$(engine ps -a --no-trunc --filter "name=^/$machine$" --format '{{.ID}}')
   if [ -z "$listing" ]; then power=absent; return; fi
+  if [ -z "$instance" ]; then
+    fail "O container $machine existe, mas não está no inventário. Se veio de um registro interrompido, remova-o e registre de novo:
+  docker --host unix://$docker_socket rm -f $machine"
+  fi
   [[ "$listing" =~ ^[0-9a-f]{64}$ && "$listing" = "$instance" ]] || fail 'Container desconhecido ou substituído.'
   if [ "$image_id" = legacy ]; then
     echo "Aviso: $repo ainda usa a imagem original. Confira o guia de migração do container." >&2
@@ -1594,12 +1598,16 @@ docker_prepare() {
     instance=$(engine create --name "$machine" --label "runnerbay.repo=$owner_id/$repo_id" \
       --user 1001:1001 --cap-drop ALL --security-opt no-new-privileges --network bridge --ipc private \
       --env ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/runner/clean.sh \
-      --cpus "$docker_cpus" --memory "${docker_memory}g" --pids-limit 512 --restart unless-stopped --entrypoint /bin/bash \
+      --cpus "$docker_cpus" --memory "${docker_memory}g" --pids-limit 512 --log-driver local --restart unless-stopped --entrypoint /bin/bash \
       "$image_id" -ec 'umask 077; until test -f .runnerbay-ready; do sleep 1; done; exec ./run.sh')
     [[ "$instance" =~ ^[0-9a-f]{64}$ ]] || fail 'ID de container inválido.'
     docker_verify
     engine start "$instance" >/dev/null
-    engine exec -i "$instance" /bin/bash -ec 'umask 077; cat > clean.sh; chmod 700 clean.sh' <<'CLEAN'
+  elif [ "$power" = stopped ]; then
+    docker_start
+  fi
+  # Repetir o registro também atualiza a limpeza de um container já existente.
+  engine exec -i "$instance" /bin/bash -ec 'umask 077; cat > clean.new; chmod 700 clean.new; mv clean.new clean.sh' <<'CLEAN'
 #!/bin/bash
 set -eu
 [[ "$GITHUB_REPOSITORY" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ ]] || exit 1
@@ -1608,11 +1616,10 @@ name=${GITHUB_REPOSITORY#*/}
 work=/home/runner/_work/$name/$name
 cd -P "$work"
 [ "$PWD" = "$work" ] || exit 1
+# Uma pasta somente leitura, como o cache de módulos do Go, impede o -delete.
+/usr/bin/find . -xdev -type d ! -perm -700 -exec /bin/chmod u+rwx {} \;
 /usr/bin/find . -xdev -mindepth 1 -delete
 CLEAN
-  elif [ "$power" = stopped ]; then
-    docker_start
-  fi
 }
 
 docker_identity() {
@@ -1746,6 +1753,8 @@ name=${GITHUB_REPOSITORY#*/}
 [ "$name" != . ] && [ "$name" != .. ] || exit 1
 cd -P "$work/$name/$name"
 [ "$PWD" = "$work/$name/$name" ] || exit 1
+# Uma pasta somente leitura, como o cache de módulos do Go, impede o -delete.
+/usr/bin/find -x . -type d ! -perm -700 -exec /bin/chmod u+rwx {} \;
 /usr/bin/find -x . -mindepth 1 -delete
 CLEAN
 chmod 755 "$base/control" "$base/clean.sh"
@@ -1967,6 +1976,8 @@ name=${GITHUB_REPOSITORY#*/}
 [ "$name" != . ] && [ "$name" != .. ] || exit 1
 cd -P "$work/$name/$name"
 [ "$PWD" = "$work/$name/$name" ] || exit 1
+# Uma pasta somente leitura, como o cache de módulos do Go, impede o -delete.
+/usr/bin/find . -xdev -type d ! -perm -700 -exec /bin/chmod u+rwx {} \;
 /usr/bin/find . -xdev -mindepth 1 -delete
 CLEAN
 chmod 755 "$base/control" "$base/clean.sh"

@@ -52,7 +52,7 @@ JSON
       *'exec ./config.sh'*)
         [[ "$*" = *--no-default-labels* ]]
         read -r secret; [ "$secret" = fake-secret ]; rm "$MOCK/removed" ;;
-      *'cat > clean.sh'*) cat > "$MOCK/clean.sh"; bash -n "$MOCK/clean.sh" ;;
+      *'cat > clean.new'*) cat > "$MOCK/clean.sh"; bash -n "$MOCK/clean.sh" ;;
       *'jq -er'*) echo 7 ;;
       *'.runnerbay-ready'*) ;;
       *) exit 1 ;;

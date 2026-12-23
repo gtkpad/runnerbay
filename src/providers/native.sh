@@ -91,6 +91,8 @@ name=${GITHUB_REPOSITORY#*/}
 [ "$name" != . ] && [ "$name" != .. ] || exit 1
 cd -P "$work/$name/$name"
 [ "$PWD" = "$work/$name/$name" ] || exit 1
+# Uma pasta somente leitura, como o cache de módulos do Go, impede o -delete.
+/usr/bin/find -x . -type d ! -perm -700 -exec /bin/chmod u+rwx {} \;
 /usr/bin/find -x . -mindepth 1 -delete
 CLEAN
 chmod 755 "$base/control" "$base/clean.sh"

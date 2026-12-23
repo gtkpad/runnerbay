@@ -304,7 +304,20 @@ CASES
   grep -Fxq '/dev/kvm disponível' "$HOME/doctor"
   grep -Fxq 'Client version: 6.0.4' "$HOME/doctor"
   grep -Fxq 'Acesso ao Incus confirmado' "$HOME/doctor"
-  grep -Fxq '  sudo ufw route allow in on incusbr-7 from 10.7.0.0/24' "$HOME/doctor"
+  grep '^  sudo ' "$HOME/doctor" | diff - <(cat <<'RULES'
+  sudo ufw allow in on incusbr-7 to any port 67 proto udp
+  sudo ufw allow in on incusbr-7 to any port 53
+  sudo ufw route allow in on incusbr-7 out on eth0 from 10.7.0.0/24
+  sudo iptables -I DOCKER-USER -i incusbr-7 -o eth0 -j ACCEPT
+  sudo iptables -I DOCKER-USER -i eth0 -o incusbr-7 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+RULES
+)
+  if grep -q INTERFACE "$HOME/doctor"; then exit 1; fi
+  UPLINK='eth0 eth0' "$cli" doctor | grep 'out on eth0 from'
+  UPLINK='wlan0 eth0' "$cli" doctor > "$HOME/doctor"
+  [ "$(grep -Ec '(out on|-o|-i) INTERFACE ' "$HOME/doctor")" = 3 ]
+  grep -q 'padrão encontradas: eth0, wlan0$' "$HOME/doctor"
+  UPLINK='' "$cli" doctor | grep 'padrão encontradas: nenhuma$'
   if grep -E ' (launch|start|exec) ' "$HOME/calls"; then exit 1; fi
   NO_KVM=1 INCUS_ACCESS=0 "$cli" doctor > "$HOME/doctor" 2>&1
   grep -q 'KVM indisponível' "$HOME/doctor"
@@ -374,10 +387,8 @@ CASES
   grep -Fq 'sudo apt install incus && sudo usermod -aG incus "$USER"' "$tmp/out"
   [ ! -e "$HOME/power" ]
   CPUS=2 NO_NETWORK=IPv4 reject "$cli" register a/b
-  for expected in 'runnerbay-linux-22 está sem IPv4' 'on incusbr-7 to any port 67 proto udp' \
-    'on incusbr-7 to any port 53' 'on incusbr-7 from 10.7.0.0/24' 'DOCKER-USER -i incusbr-7'; do
-    grep -Fq "$expected" "$tmp/out"
-  done
+  grep -q 'runnerbay-linux-22 está sem IPv4' "$tmp/out"
+  grep -q 'route allow in on incusbr-7 out on eth0 from 10.7.0.0/24' "$tmp/out"
   grep -Fxq 'incus launch images:ubuntu/24.04 runnerbay-linux-22 --vm -q -c limits.cpu=2 -c limits.memory=8GiB -c user.runnerbay-owner=repo-22 -d root,size=64GiB' "$HOME/calls"
   [ ! -e "$HOME/runner" ] && [ ! -e "$inventory/linux-22.json" ] || exit 1
 

@@ -15,13 +15,17 @@ docker_check() {
     fail 'Docker ARM64 do OrbStack indisponível.'
 }
 
+docker_find_socket() {
+  docker_socket=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock
+  [ -S "$docker_socket" ] || docker_socket=/var/run/docker.sock
+}
+
 docker_check_linux() {
   local info engine_os engine_arch cpus limits
   if [ "$host_arch" = x64 ]; then
     docker_image=ghcr.io/actions/actions-runner@sha256:f785cf777eff0c86b6b5fc77c12879a09f00f89a138ae3dba9a268b2203dac50
   fi
-  docker_socket=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock
-  [ -S "$docker_socket" ] || docker_socket=/var/run/docker.sock
+  docker_find_socket
   command -v docker >/dev/null 2>&1 && [ -S "$docker_socket" ] && [ -r "$docker_socket" ] && [ -w "$docker_socket" ] ||
     fail 'Docker ausente, parado ou sem acesso para seu usuário. Use o modo rootless, pois o grupo docker equivale a root.
   Instale o Docker: https://docs.docker.com/engine/install/debian/

@@ -5,9 +5,9 @@ tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp MOCK=$tmp PATH="$PWD/tests/mocks:$PATH"
-export HOST_OS=Darwin HOST_ARCH=arm64
+export HOST_OS=Darwin HOST_ARCH=arm64 XDG_RUNTIME_DIR=$tmp/run
 system=$(/usr/bin/uname -s)
-unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION
+unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION DBUS_SESSION_BUS_ADDRESS
 source src/cli.sh
 source src/inventory.sh
 source src/github.sh

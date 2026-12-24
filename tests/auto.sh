@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp MOCK=$tmp PATH="$tmp/bin:$PWD/tests/mocks:$PATH" TMPDIR=$tmp/temp
 export HOST_OS=Linux HOST_ARCH=x86_64 XDG_RUNTIME_DIR=$tmp/run SOCKET=$tmp/run/docker.sock
 export LABEL=runnerbay-linux-container-x64 NAME=runnerbay-linux-container-x64-22
-unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION
+unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION DBUS_SESSION_BUS_ADDRESS
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "Sucesso inesperado: $*"; exit 1; fi; }
 trap 'echo "Falha: $BASH_COMMAND (linhas $LINENO ${BASH_LINENO[*]})"; cat "$tmp/out"' ERR
 mkdir -p "$tmp/bin" "$tmp/run" "$tmp/temp" "$tmp/.local/bin"
@@ -34,18 +34,6 @@ echo . >> "$MOCK/cycles"
 cycle=$(($(wc -l < "$MOCK/cycles")))
 if [ "$cycle" = "${HOOK_CYCLE:-0}" ]; then eval "$HOOK"; fi
 if [ "$cycle" -ge "$CYCLES" ]; then kill -TERM "$PPID"; fi
-STUB
-stub systemctl <<'STUB'
-#!/bin/bash
-echo "systemctl $*" >> "$MOCK/calls"
-case "$*" in
-  *is-active*) echo "${ACTIVE:-active}"; [ "${ACTIVE:-active}" = active ] ;;
-  *reset-failed*) exit 1 ;;
-esac
-STUB
-stub journalctl <<'STUB'
-#!/bin/bash
-echo 'linha do journal'
 STUB
 
 bash runnerbay.sh --help > "$tmp/out"

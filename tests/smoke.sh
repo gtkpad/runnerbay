@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export ZDOTDIR=$tmp HOME=$tmp SHELL=/bin/zsh PATH="$PWD/tests/mocks:$PATH" MOCK=$tmp
-export HOST_OS=Darwin HOST_ARCH=arm64
-unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION
+export HOST_OS=Darwin HOST_ARCH=arm64 XDG_RUNTIME_DIR=$tmp/run
+unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION DBUS_SESSION_BUS_ADDRESS
 echo running > "$tmp/power"
 echo stopped > "$tmp/mac"
 echo stopped > "$tmp/win"
@@ -456,6 +456,11 @@ RULES
   VM_TYPE=container reject "$cli" status
   VM_OS=Debian reject "$cli" status
   VM=outra "$cli" status | grep 'máquina=absent'
+  # O runner da VM também leva as etiquetas padrão, e o projeto pode ter runners de outras máquinas.
+  other=$'offline\ttrue\tself-hosted,Linux,X64,runnerbay-linux-x64'
+  LABEL=self-hosted,Linux,X64,$LABEL EXTRA_RUNNERS=$'8\toutra-maquina\t'$other "$cli" status | grep 'GitHub=online job=false'
+  EXTRA_RUNNERS=$'8\t'$NAME$'\t'$other reject "$cli" status
+  grep -q "em conflito: $NAME" "$tmp/out"
   echo Frozen > "$HOME/power"
   reject "$cli" register a/b
   grep -q 'Estado desconhecido: Frozen' "$tmp/out"

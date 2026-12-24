@@ -27,8 +27,10 @@ case "$2" in
  repos/a/b/actions/runners\?*)
    [ ! -e "$MOCK/api-error" ] || exit 1
    if [ ! -e "$MOCK/removed" ]; then
-     printf '%s\t%s\tonline\t%s\t%s\n' "${RID:-7}" "${NAME:-orb-22}" "${BUSY:-false}" "${LABEL:-orbstack}"
-   fi ;;
+     printf '%s\t%s\tonline\t%s\t%s\n' "${RID:-7}" "${RUNNER:-${NAME:-orb-22}}" "${BUSY:-false}" "${LABEL:-orbstack}"
+   fi
+   # Uma linha por runner a mais: ID, nome, estado, ocupado e etiquetas, separados por TAB.
+   printf '%s\n' "${EXTRA_RUNNERS:-}" ;;
  repos/actions/runner/releases/latest) printf 'v2.300.0\tsha256:%064d\n' 0;;
  repos/a/b/actions/runs\?status=*)
    key=${2#*status=}

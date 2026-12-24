@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 tmp=$(cd -P "$(mktemp -d)" && pwd)
 trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp PATH="$PWD/tests/mocks:$PATH" MOCK=$tmp
-export HOST_OS=Darwin HOST_ARCH=arm64
-unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION
+export HOST_OS=Darwin HOST_ARCH=arm64 XDG_RUNTIME_DIR=$tmp/run
+unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION DBUS_SESSION_BUS_ADDRESS
 cli=$PWD/runnerbay.sh
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "Sucesso inesperado: $*"; exit 1; fi; }
 export LABEL=runnerbay-linux-container-arm64 NAME=runnerbay-linux-container-22
@@ -44,6 +44,8 @@ NETWORK=host reject "$cli" stop linux --mode container
 CAP_ADD='["SYS_ADMIN"]' reject "$cli" stop linux --mode container
 DEVICES='[{}]' reject "$cli" stop linux --mode container
 INSTANCE=$(printf '%064d' 124) reject "$cli" stop linux --mode container
+RUNNER=renomeado reject "$cli" stop linux --mode container
+grep -q 'ID 7 com outro nome' "$tmp/out"
 LABEL="$LABEL,self-hosted" reject "$cli" stop linux --mode container
 BUSY=true reject "$cli" stop linux --mode container
 [ "$(cat "$tmp/state")" = running ]

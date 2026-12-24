@@ -1,0 +1,6 @@
+#!/bin/bash
+echo "systemctl $*" >> "$MOCK/calls"
+case "$*" in
+  *is-active*) echo "${ACTIVE:-active}"; [ "${ACTIVE:-active}" = active ] ;;
+  *reset-failed*) exit 1 ;;
+esac

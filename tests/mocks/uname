@@ -5,5 +5,6 @@ case "$*" in
   -s) echo "$os" ;;
   -m) echo "$arch" ;;
   -sm) echo "$os $arch" ;;
+  -n) echo "${HOST_NAME:-servidor}" ;;
   *) exec /usr/bin/uname "$@" ;;
 esac

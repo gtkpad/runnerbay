@@ -354,8 +354,10 @@ RULES
     source src/github.sh
     gh() {
       case "$*" in
-        *--silent) return 1 ;;
-        'auth login'*) if { true >&9; } 2>/dev/null; then echo 'Bloqueio herdado'; exit 1; fi ;;
+        *--silent) return 4 ;;
+        'auth login'*)
+          if { true >&9; } 2>/dev/null; then echo 'Bloqueio herdado'; exit 1; fi
+          touch "$HOME/login" ;;
         *) echo a ;;
       esac
     }
@@ -363,8 +365,10 @@ RULES
     detect_host
     lock
     authenticate
+    [ -e "$HOME/login" ]
     true >&9
   )
+  rm "$HOME/login"
   # Um inventário copiado do Mac é recusado antes de consultar provedores.
   : > "$HOME/calls"
   cp "$tmp/previous/linux-22.json" "$inventory/"
@@ -423,6 +427,18 @@ RULES
   rm "$runner/.runner" "$runner/.service"
   "$cli" register a/b | grep '1 de 1'
   jq -e '.runner=="7"' "$inventory/linux-22.json" >/dev/null
+  # Só a falta de login ou o HTTP 401 abre a autorização. Uma falha passageira mantém o login salvo.
+  : > "$HOME/calls"
+  GH_ERROR='error connecting to api.github.com' reject "$cli" register a/b
+  grep -Fxq 'Erro: O GitHub não respondeu. O login salvo foi mantido. error connecting to api.github.com' "$tmp/out"
+  GH_TOKEN=fake-secret GH_ERROR='gh: Server Error (HTTP 502)' reject "$cli" register a/b
+  grep -q 'foi mantido. gh: Server Error (HTTP 502)$' "$tmp/out"
+  GH_TOKEN=fake-secret GH_ERROR='gh: Bad credentials (HTTP 401)' reject "$cli" register a/b
+  grep -q 'Confira GH_TOKEN ou GITHUB_TOKEN' "$tmp/out"
+  if grep -q fake-secret "$tmp/out" || grep -q '^auth login' "$HOME/calls"; then exit 1; fi
+  GH_ERROR='gh: Bad credentials (HTTP 401)' "$cli" register a/b | grep '1 de 1'
+  grep -q '^auth login ' "$HOME/calls"
+  rm "$HOME/login"
   BOOT=degraded "$cli" register a/b
   DISK=4000000000 reject "$cli" register a/b
   grep -q 'não foi expandido' "$tmp/out"

@@ -331,12 +331,17 @@ skill_scope() {
   done
 }
 authenticate() {
+  local code=0 problem
   if ! command -v gh >/dev/null 2>&1; then
     need_brew
     log 'Instalando GitHub CLI pelo Homebrew'
     brew install gh
   fi
-  if ! gh api user --silent 2>/dev/null; then
+  problem=$(gh api user --silent 2>&1) || code=$?
+  if [ "$code" != 0 ]; then
+    if [ "$code" != 4 ] && [[ "$problem" != *'HTTP 401'* ]]; then
+      fail "O GitHub não respondeu. O login salvo foi mantido. $problem"
+    fi
     [ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || fail 'O token definido no ambiente não autenticou no GitHub. Confira GH_TOKEN ou GITHUB_TOKEN.'
     log 'Autorize o GitHub CLI no navegador'
     # O navegador aberto pelo gh herdaria o descritor do flock e manteria o bloqueio.

@@ -40,7 +40,7 @@ machine dev
     if (remote_prepare dev status "$value") 2>"$tmp/out"; then echo "Argumento aceito: $value"; exit 1; fi
     grep -Eq 'caractere inválido|Use dono/repositório' "$tmp/out"
   done
-  for value in --version skill 'skill --status' 'auto run'; do
+  for value in --version skill 'skill --status'; do
     if (remote_prepare dev $value) 2>"$tmp/out"; then echo "Comando aceito: $value"; exit 1; fi
     grep -q 'não vale para' "$tmp/out"
   done
@@ -53,7 +53,10 @@ reject "$cli" --host dev status '$(id)'
 reject "$cli" --host
 reject "$cli" status --host dev
 grep -q 'Use --host antes do comando' "$tmp/out"
-reject "$cli" --host dev auto
+for value in auto 'auto run'; do
+  reject "$cli" --host dev $value
+  grep -q 'Use runnerbay auto on|off|status' "$tmp/out"
+done
 reject "$cli" --host dev --opcao
 reject "$cli" --host dev status --mode outro
 reject "$cli" --host dev start
@@ -63,7 +66,9 @@ grep -q 'uma máquina por vez' "$tmp/out"
 (
   cd "$tmp"
   reject "$cli" --host dev register
-  grep -q 'com um origin do GitHub' "$tmp/out"
+  grep -q 'Informe dono/projeto ou execute no clone, com um origin do GitHub' "$tmp/out"
+  reject "$cli" --host dev --ajustar
+  grep -q 'Execute --ajustar na pasta do projeto com um origin do GitHub' "$tmp/out"
   # Sem arquivo não há o que enviar. O Bash chama a entrada padrão de main, e o clone pode ter um arquivo com esse nome.
   cp "$cli" main
   reject bash -s -- --host dev status < "$cli"

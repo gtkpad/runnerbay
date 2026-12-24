@@ -204,5 +204,5 @@ main() {
   done
   printf '%d de %d runner(s) confirmado(s) online.\n' "$((total-errors))" "$total"
   [ "$errors" = 0 ] || exit 1
-  if [ "$patch" = 1 ]; then adjust_workflows; else echo 'Workflows intactos.'; fi
+  if [ "$patch" = 1 ]; then adjust_workflows; else echo 'Workflows não alterados nesta máquina.'; fi
 }

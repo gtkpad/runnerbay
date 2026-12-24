@@ -14,7 +14,8 @@ remote_prepare() {
     seen=$seen$arg,
   done
   case "${1:-} ${2:-}" in
-    '--version '*|'skill '*|'auto run'*) fail "A opção --host não vale para $1." ;;
+    '--version '*|'skill '*) fail "A opção --host não vale para $1." ;;
+    'auto run'*) fail 'Use runnerbay auto on|off|status.' ;;
   esac
   remote_args=''
   for arg in "$@"; do
@@ -36,6 +37,7 @@ remote_all() {
     # O ajuste edita o clone desta máquina.
     detect_host
     check_adjust
+    git remote get-url origin >/dev/null 2>&1 || fail 'Execute --ajustar na pasta do projeto com um origin do GitHub.'
     remote_args=${remote_args// --ajustar/}
   fi
   if [ "$action:$((all+count))" = register:0 ]; then

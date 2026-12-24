@@ -680,11 +680,33 @@ operate_machine() {
   fi
 }
 
+consult() {
+  power_state
+  lookup
+  service=desconhecido
+  # O runner removido do GitHub apaga a própria configuração, e inspect_guest falharia antes do aviso.
+  if [ "$power" = running ] && { [ "$action" = logs ] || [ -n "$remote" ]; }; then inspect_guest; fi
+  if [ "$action" = logs ]; then
+    [ "$power" = running ] || fail 'Máquina desligada.'
+    "$provider"_logs
+  else
+    printf '%s %s modo=%s máquina=%s serviço=%s GitHub=%s job=%s\n' "$repo" "$machine" "$mode" "$power" "$service" "$online" "$busy"
+    if [ "$power" = absent ] || [ "$remote" != "$saved" ]; then echo "Registro órfão ou divergente: $repo" >&2; fi
+  fi
+}
+
 operate() {
-  local entry seen=,
+  local entry seen=, failed=0 result
   local selected_mode='' entries=() n=0
   for entry in "$root"/*.json; do
     [ -f "$entry" ] || continue
+    if [ "$action" = status ]; then
+      set +e
+      ( set -e; load "$entry" )
+      result=$?
+      set -e
+      if [ "$result" != 0 ]; then echo "Falha ao ler $entry." >&2; failed=1; continue; fi
+    fi
     load "$entry"
     [ -z "$platform" ] || [ "$platform" = "$os" ] || continue
     [ -z "$filter" ] || [ "$filter" = "$repo" ] || continue
@@ -696,30 +718,28 @@ operate() {
     entries[n]=$entry; n=$((n+1))
   done
   if [ "$n" = 0 ]; then
+    [ "$failed" = 0 ] || return 1
     [ "$action" = status ] || fail 'Nenhuma instalação correspondente.'
     echo 'Nenhum registro no inventário para esta seleção.'
     return
   fi
+  if [ "$action" = status ]; then
+    for entry in "${entries[@]}"; do
+      load "$entry"
+      set +e
+      ( set -e; consult )
+      result=$?
+      set -e
+      if [ "$result" != 0 ]; then echo "Falha ao consultar $repo (modo $mode)." >&2; failed=1; fi
+    done
+    return "$failed"
+  fi
   for entry in "${entries[@]}"; do
     load "$entry"
-    case "$action" in
-      status|logs)
-        power_state
-        lookup
-        service=desconhecido
-        if [ "$power" = running ]; then inspect_guest; fi
-        if [ "$action" = logs ]; then
-          [ "$power" = running ] || fail 'Máquina desligada.'
-          "$provider"_logs
-        else
-          printf '%s %s modo=%s máquina=%s serviço=%s GitHub=%s job=%s\n' "$repo" "$machine" "$mode" "$power" "$service" "$online" "$busy"
-          if [ "$power" = absent ] || [ "$remote" != "$saved" ]; then echo "Registro órfão ou divergente: $repo" >&2; fi
-        fi ;;
-      *)
-        [[ "$seen" != *",$machine,"* ]] || continue
-        seen=$seen$machine,
-        ( operate_machine "$entry" ) ;;
-    esac
+    if [ "$action" = logs ]; then consult; continue; fi
+    [[ "$seen" != *",$machine,"* ]] || continue
+    seen=$seen$machine,
+    ( operate_machine "$entry" )
   done
 }
 

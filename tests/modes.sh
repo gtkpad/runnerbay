@@ -134,6 +134,26 @@ linux_host() (
   MOUNTS='[{}]' reject "$cli" stop linux --mode container
   [ "$(cat "$MOCK/state")" = running ]
   "$cli" status | grep "$NAME modo=container máquina=running serviço=active GitHub=online"
+  # Uma entrada inválida ou um provedor fora do ar não esconde os outros projetos.
+  inventory=$HOME/.config/runnerbay
+  echo '{}' > "$inventory/linux-1.json"
+  printf '{"repo":"a/b","id":"22","owner":"1","runner":"7","machine":"runnerbay-linux-%s-22","os":"linux","shared":"0"}\n' "$arch" > "$inventory/linux-22.json"
+  INCUS_ACCESS=0 reject "$cli" status
+  grep -Fxq "Falha ao ler $inventory/linux-1.json." "$tmp/out"
+  grep -Fxq 'Falha ao consultar a/b (modo vm).' "$tmp/out"
+  grep -q "$NAME modo=container máquina=running serviço=active GitHub=online" "$tmp/out"
+  rm "$inventory/linux-22.json"
+  mv "$inventory/linux-container-22.json" "$tmp/entry"
+  reject "$cli" status
+  if grep -q 'Nenhum registro' "$tmp/out"; then exit 1; fi
+  mv "$tmp/entry" "$inventory/linux-container-22.json"
+  rm "$inventory/linux-1.json"
+  touch "$MOCK/removed"
+  "$cli" status > "$tmp/out" 2>&1
+  grep -q "$NAME modo=container máquina=running serviço=desconhecido GitHub=ausente" "$tmp/out"
+  grep -Fxq 'Registro órfão ou divergente: a/b' "$tmp/out"
+  reject "$cli" logs linux --mode container
+  rm "$MOCK/removed"
   "$cli" stop linux --mode container
   [ "$(cat "$MOCK/state")" = exited ]
   "$cli" start linux --mode container

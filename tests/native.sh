@@ -262,6 +262,11 @@ grep -q 'Falha ao carregar' "$tmp/failed"
     main register a/b --os linux --mode native
   )
   [ "$(jq -r '[.machine,.runner,has("name")]|@tsv' "$entry")" = "$general-22"$'\t7\tfalse' ]
+  # Sem o inventário, a orientação não cita o arquivo machine, que esse controle ignora.
+  mv "$entry" "$tmp/entry"
+  LABEL=$general NAME=$general-22 refuse 'já existe no GitHub' main register a/b --os linux --mode native
+  if grep -q 'runnerbay/machine' "$tmp/out"; then exit 1; fi
+  mv "$tmp/entry" "$entry"
   # Trocar só o controle não renomeia o registro existente.
   cp "$tmp/CONTROL" "$tmp/22/control"
   cp "$entry" "$tmp/entry"

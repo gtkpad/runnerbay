@@ -516,7 +516,7 @@ RULES
     "$cli" status | grep 'GitHub=online job=false'
   LABEL=self-hosted,Linux,X64,runnerbay-linux-x64 reject "$cli" status
   grep -q "em conflito: $NAME" "$tmp/out"
-  EXTRA_RUNNERS=$'8\t'$NAME$'\t'$other reject "$cli" status
+  EXTRA_RUNNERS=$'8\t'$NAME$'\t'$other,runnerbay-linux-x64-servidor reject "$cli" status
   grep -q "em conflito: $NAME" "$tmp/out"
   echo Frozen > "$HOME/power"
   reject "$cli" register a/b

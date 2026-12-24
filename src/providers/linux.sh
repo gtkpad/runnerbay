@@ -92,32 +92,35 @@ fi
 runuser -u "$user" -- docker info >/dev/null
 [ ! -L "$dir" ]
 if [ -s "$dir/.runner" ]; then echo registered
-elif [ -e "$dir/.credentials" ] || [ -e "$dir/.service" ]; then exit 1
+elif [ -e "$dir/.credentials" ] || [ -e "$dir/.service" ]; then echo removed
 else echo new; fi
 LINUX
 )
-  if [ "$state" = registered ]; then
-    linux_identity
-    reconcile
-    if [ -z "$remote" ]; then
-      if guest test -s "$dir/.service"; then linux_service; fi
-      guest bash -s -- "$dir" <<'LINUX'
+  case "$state" in
+    registered) linux_identity; reconcile ;;
+    # O runner apaga a própria configuração quando o GitHub informa que o registro não existe mais.
+    removed) [ -z "$remote" ] || runner_elsewhere ;;
+    new) [ -z "$remote$saved" ] || fail 'Conflito de registro.' ;;
+    *) fail 'Conflito de registro.' ;;
+  esac
+  if [ "$state" != new ] && [ -z "$remote" ]; then
+    if guest test -s "$dir/.service"; then linux_service; fi
+    guest bash -s -- "$dir" <<'LINUX'
 set -eu
 cd "$1"
 if [ -s .service ]; then
   unit=$(cat .service)
   [[ "$unit" =~ ^actions\.runner\.[a-zA-Z0-9_.-]+\.service$ ]]
   systemctl stop "$unit"
+  # Sem a configuração, o serviço esgota o limite de partidas e o registro novo não iniciaria.
+  systemctl reset-failed "$unit" 2>/dev/null || :
 fi
 backup=$(mktemp -d .previous.XXXXXXXX)
-for file in .runner .credentials .credentials_rsaparams; do
+for file in .runner .runner_migrated .credentials .credentials_migrated .credentials_rsaparams; do
   if [ -e "$file" ]; then mv "$file" "$backup/"; fi
 done
 LINUX
-      state=recover
-    fi
-  elif [ "$state" != new ] || [ -n "$remote$saved" ]; then
-    fail 'Conflito de registro.'
+    state=recover
   fi
   if [ "$state" = new ]; then
     release_for linux "$arch" tar.gz

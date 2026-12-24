@@ -91,6 +91,10 @@ lookup() {
   done <<<"$rows"
 }
 
+runner_elsewhere() {
+  fail "O runner $runner_name já existe no GitHub ($online), mas não neste host. Se ele pertence a outra máquina, não o remova. Se é resto deste host, remova-o em Settings → Actions → Runners e registre de novo."
+}
+
 reconcile() {
   [[ "$runner_id" =~ ^[0-9]+$ && ( -z "$saved" || "$saved" = "$runner_id" ) && ( -z "$remote" || "$remote" = "$runner_id" ) ]] || fail "Identidade divergente: $repo"
 }

@@ -390,7 +390,7 @@ RULES
   grep -q 'runnerbay-linux-x64-22 está sem IPv4' "$tmp/out"
   grep -q 'route allow in on incusbr-7 out on eth0 from 10.7.0.0/24' "$tmp/out"
   grep -Fxq 'incus launch images:ubuntu/24.04 runnerbay-linux-x64-22 --vm -q -c limits.cpu=2 -c limits.memory=8GiB -c user.runnerbay-owner=repo-22 -d root,size=64GiB' "$HOME/calls"
-  [ ! -e "$HOME/runner" ] && [ ! -e "$inventory/linux-22.json" ] || exit 1
+  [ ! -e "$HOME/guest" ] && [ ! -e "$inventory/linux-22.json" ] || exit 1
 
   # A VM que ficou sem rede é aproveitada na nova tentativa.
   "$cli" register a/b | grep '1 de 1'
@@ -400,6 +400,29 @@ RULES
   grep -q ' _ /home/gha22/actions-runner a/b runnerbay-linux-x64-22 runnerbay-linux-x64$' "$HOME/calls"
   if grep -r fake-secret "$HOME/calls" "$inventory"; then exit 1; fi
   jq -e '.machine=="runnerbay-linux-x64-22" and .runner=="7"' "$inventory/linux-22.json" >/dev/null
+  # Quando o GitHub remove o registro, o runner ligado apaga a própria configuração e o serviço fica.
+  runner=$HOME/guest
+  rm "$runner/.runner" "$runner/.credentials"
+  reject "$cli" register a/b
+  grep -q 'runnerbay-linux-x64-22 já existe no GitHub (online), mas não neste host. .* não o remova' "$tmp/out"
+  [ ! -e "$runner/.runner" ] && [ -z "$(find "$runner" -name '.previous.*')" ] || exit 1
+  touch "$HOME/removed" "$HOME/api-error"
+  reject "$cli" register a/b
+  grep -q 'Falha ao consultar runners' "$tmp/out"
+  [ ! -e "$runner/.runner" ] && [ -z "$(find "$runner" -name '.previous.*')" ] || exit 1
+  rm "$HOME/api-error"
+  RID=8 "$cli" register a/b | grep '1 de 1'
+  jq -e '.runner=="8"' "$inventory/linux-22.json" >/dev/null
+  [ "$(grep '^systemctl ' "$HOME/calls")" = $'systemctl stop actions.runner.b.service\nsystemctl reset-failed actions.runner.b.service' ]
+  # Com a VM desligada, a configuração inteira continua lá e vai para a cópia.
+  touch "$HOME/removed" "$runner/.runner_migrated" "$runner/.credentials_migrated"
+  RID=8 "$cli" register a/b | grep '1 de 1'
+  [ "$(find "$runner"/.previous.* -type f | sed 's|.*/||' | sort | tr '\n' ' ')" = '.credentials .credentials_migrated .runner .runner_migrated ' ]
+  # Uma configuração interrompida deixa só a credencial.
+  touch "$HOME/removed"
+  rm "$runner/.runner" "$runner/.service"
+  "$cli" register a/b | grep '1 de 1'
+  jq -e '.runner=="7"' "$inventory/linux-22.json" >/dev/null
   BOOT=degraded "$cli" register a/b
   DISK=4000000000 reject "$cli" register a/b
   grep -q 'não foi expandido' "$tmp/out"
@@ -458,7 +481,7 @@ RULES
   grep -q 'Possível instalação em outro modo' "$tmp/out"
   VM=runnerbay-linux-user-1 reject "$cli" register a/b
   grep -q 'Confira a instalação compartilhada' "$tmp/out"
-  rm "$HOME/runner" "$HOME/power"
+  rm -r "$HOME/guest" "$HOME/power"
   export VM=runnerbay-linux-user-1 OWNER=owner-1
   "$cli" --compartilhar a/b | grep '1 de 1'
   grep -q '^incus launch images:ubuntu/24.04 runnerbay-linux-user-1 .*limits.cpu=4 .*runnerbay-owner=owner-1 ' "$HOME/calls"

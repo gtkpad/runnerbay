@@ -63,8 +63,8 @@ grep -q 'uma máquina por vez' "$tmp/out"
   cd "$tmp"
   reject "$cli" --host dev register
   grep -q 'com um origin do GitHub' "$tmp/out"
-  # Sem arquivo não há o que enviar. O Bash chama a entrada padrão de main.
-  echo alheio > main
+  # Sem arquivo não há o que enviar. O Bash chama a entrada padrão de main, e o clone pode ter um arquivo com esse nome.
+  cp "$cli" main
   reject bash -s -- --host dev status < "$cli"
   grep -q 'Instale com: bash install.sh' "$tmp/out"
 )
@@ -85,6 +85,10 @@ connections 1
 options='-a -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o RemoteCommand=none -o ClearAllForwardings=yes'
 grep -Fq -- "$options -o BatchMode=yes -T -- dev exec /bin/bash " "$tmp/ssh"
 [ ! -e "$tmp/hosts/dev/calls" ]
+# O Bash acha o nome sem caminho pelo PATH.
+cp "$cli" "$tmp/runnerbay"
+PATH=$tmp:$PATH accept bash runnerbay --host dev status
+connections 1
 
 # No terminal, o ssh pode pedir a senha e o comando recebe um terminal. O envio da CLI nunca recebe.
 terminal() {

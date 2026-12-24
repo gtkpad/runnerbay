@@ -1031,9 +1031,10 @@ remote_prepare() {
 
 remote_all() {
   local target result failed=0 system
-  # Quem executa a CLI por um pipe não tem o arquivo para enviar.
+  # Quem executa a CLI por um pipe não tem o arquivo para enviar. Nesse caso, $0 é bash e BASH_SOURCE é main.
   remote_file=${BASH_SOURCE[0]:-}
-  grep -qs "^readonly RUNNERBAY_VERSION=$RUNNERBAY_VERSION\$" "$remote_file" || fail 'A opção --host exige a CLI em arquivo. Instale com: bash install.sh'
+  [ "${remote_file##*/}" = "${0##*/}" ] && grep -qs "^readonly RUNNERBAY_VERSION=$RUNNERBAY_VERSION\$" "$remote_file" ||
+    fail 'A opção --host exige a CLI em arquivo. Instale com: bash install.sh'
   remote_digest=$(sha256 < "$remote_file")
   if [ "$action:$patch" = register:1 ]; then
     [[ "$remote_hosts" != *,* ]] || fail 'Use --ajustar com uma máquina por vez.'

@@ -151,6 +151,13 @@ for value in '' 9 0.9.0-rc.1 '0.9.0;id' $'0.1.0\\\nreadonly RUNNERBAY_VERSION=0.
   installed "$tmp/ilegivel" versao
 done
 
+# O macOS pode não ter sha256sum. O erro 127 é o de um comando ausente.
+machine mac "$cli"
+printf '#!/bin/bash\nexit 127\n' > "$tmp/hosts/mac/bin/sha256sum"
+chmod 755 "$tmp/hosts/mac/bin/sha256sum"
+accept "$cli" --host mac status
+connections 1
+
 # Um arquivo que não é do RunnerBay ou um link fica como está.
 echo alheio > "$tmp/alheio"
 machine alheia "$tmp/alheio"
@@ -262,6 +269,12 @@ git checkout -q "$file"
 echo 1 > "$tmp/hosts/dev/exit"
 reject "$cli" --host dev --ajustar --mode container
 rm "$tmp/hosts/dev/exit"
+git diff --quiet
+# Sem saber o sistema da outra máquina, o clone fica como está.
+touch "$tmp/hosts/dev/mute"
+reject "$cli" --host dev --ajustar --mode container
+grep -q 'foi registrado, mas dev não informou o sistema' "$tmp/out"
+rm "$tmp/hosts/dev/mute"
 git diff --quiet
 accept "$cli" --host dev stop linux https://conta:segredo@github.com/a/b.git --mode container
 grep -q ' stop linux a/b --mode container$' "$tmp/ssh"

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Como o ssh, roda o comando no shell da outra máquina, sem o ambiente local.
-# Cada pasta em $MOCK/hosts é uma máquina. Os arquivos env, exit, corrupt e interrupt mudam o que ela faz.
+# Cada pasta em $MOCK/hosts é uma máquina. Os arquivos env, exit, corrupt, mute e interrupt mudam o que ela faz.
 echo "$*" >> "$MOCK/ssh"
 while [ "$1" != -- ]; do shift; done
 [ "$#" = 3 ] || exit 255
@@ -12,6 +12,7 @@ if [ -e "$home/interrupt" ]; then trap '' INT; kill -INT 0; exit 255; fi
 cd "$home" 2>/dev/null || { echo "ssh: connect to host $2 port 22: Connection timed out" >&2; exit 255; }
 case "$command" in
   *' -c '*) [ ! -e exit ] || exit "$(cat exit)" ;;
+  *'uname -sm') [ ! -e mute ] || exit 255 ;;
   *' -s '*) [ ! -e corrupt ] || command="sed '\$d' | { $command; }" ;;
 esac
 [ ! -e .bashrc ] || command='. "$HOME/.bashrc"; '$command

@@ -62,8 +62,15 @@ sha=$(sha256sum "$tmp/dist.tar.gz" | cut -d' ' -f1)
 configure() { printf '%s\n' a/b v1.2.3 "$1" fake-secret | systemd_control configure; }
 refuse 'runner.tar.gz: FAILED' configure "$(printf '%064d' 0)"
 sudo -n test ! -e "$base/data/runner/config.sh"
+for name in Dev dev- -dev 'dev;id' 'dev outra' abcdefghijklmnopqrstu; do
+  if configure "$sha $name" >"$tmp/out" 2>&1; then echo "Nome de máquina aceito: $name"; exit 1; fi
+done
+label='runnerbay-linux-native-(x64|arm64)'
 configure "$sha" >"$tmp/out" 2>&1
-sudo -n grep -q -- '--no-default-labels --url https://github.com/a/b --name runnerbay-linux-native-' "$base/data/runner/args"
+sudo -n grep -Eq -- "--no-default-labels --url https://github.com/a/b --name $label-22 --labels $label --work" "$base/data/runner/args"
+sudo -n rm -r "$base/data/runner"
+configure "$sha dev" >"$tmp/out" 2>&1
+sudo -n grep -Eq -- "--no-default-labels --url https://github.com/a/b --name $label-22-dev --labels $label,$label-dev --work" "$base/data/runner/args"
 if sudo -n grep -q fake-secret "$base/data/runner/args"; then exit 1; fi
 [ "$(systemd_control identity | tail -n 1)" = 7 ]
 refuse 'Já existe um registro' configure "$sha"

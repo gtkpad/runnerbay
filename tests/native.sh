@@ -133,7 +133,8 @@ grep -q 'Falha ao carregar' "$tmp/failed"
   tmp=$tmp/systemd
   mkdir -p "$tmp/22/data"
   export HOME=$tmp MOCK=$tmp HOST_OS=Linux HOST_ARCH=x86_64
-  export LABEL=runnerbay-linux-native-x64 NAME=runnerbay-linux-native-x64-22
+  general=runnerbay-linux-native-x64
+  export LABEL=$general,$general-servidor NAME=$general-22-servidor
   provider_file=src/providers/systemd.sh
   source "$provider_file"
   refuse() {
@@ -221,7 +222,7 @@ grep -q 'Falha ao carregar' "$tmp/failed"
   systemd_control() {
     case "$1" in
       configure)
-        [ "$(cat)" = $'a/b\nv1.2.3\nabc\nfake-secret' ] || exit 1
+        [ "$(cat)" = $'a/b\nv1.2.3\n'"${SENT:-abc servidor}"$'\nfake-secret' ] || exit 1
         rm "$tmp/removed" ;;
       identity) printf '%s\n' "$NAME" https://github.com/a/b 7 ;;
       logs) echo logs ;;
@@ -253,12 +254,37 @@ grep -q 'Falha ao carregar' "$tmp/failed"
   refuse 'serviço ou proprietário divergente' "${install[@]}"
   cp "$tmp/UNIT" "$tmp/runnerbay-22.service"
 
+  # O controle instalado por uma versão antiga não conhece o nome da máquina.
+  entry=$tmp/.config/runnerbay/linux-native-22.json
+  sed 's/read -r sha machine/read -r sha/' "$tmp/CONTROL" > "$tmp/22/control"
+  (
+    export SENT=abc LABEL=$general NAME=$general-22
+    main register a/b --os linux --mode native
+  )
+  [ "$(jq -r '[.machine,.runner,has("name")]|@tsv' "$entry")" = "$general-22"$'\t7\tfalse' ]
+  # Trocar só o controle não renomeia o registro existente.
+  cp "$tmp/CONTROL" "$tmp/22/control"
+  cp "$entry" "$tmp/entry"
+  (
+    export LABEL=$general NAME=$general-22
+    main register a/b --os linux --mode native
+    main stop linux --mode native
+  )
+  cmp "$tmp/entry" "$entry"
+  rm "$entry"
+  touch "$tmp/removed"
+
   (main register a/b --os linux --mode native)
   (main register a/b --os linux --mode native)
+  jq -e --arg name "$NAME" '.name==$name' "$entry" >/dev/null
+  # Daqui em diante o GitHub devolve as etiquetas em outra ordem.
+  LABEL=$general-servidor,$general
+  (main status linux --mode native) | grep 'GitHub=online'
+  LABEL=$LABEL,self-hosted refuse 'Etiquetas adicionais' main stop linux --mode native
   [ -e "$tmp/enabled" ]
-  mv "$tmp/.config/runnerbay/linux-native-22.json" "$tmp/entry"
+  mv "$entry" "$tmp/entry"
   refuse 'outra máquina, não o remova. .*Settings → Actions → Runners' main register a/b --os linux --mode native
-  mv "$tmp/entry" "$tmp/.config/runnerbay/linux-native-22.json"
+  mv "$tmp/entry" "$entry"
   (main status linux --mode native) | grep 'máquina=running serviço=active'
   (main logs linux --mode native)
   BUSY=true refuse 'ocupado' main stop linux --mode native

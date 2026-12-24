@@ -134,14 +134,15 @@ auto_check() {
 }
 
 auto_queued() {
-  local status run runs=''
+  local status run runs='' matching
   for status in queued in_progress; do
     auto_list "$status" "repos/$repo/actions/runs?status=$status" '.workflow_runs[].id'
     runs="$runs $ids"
   done
+  # O GitHub entrega o job ao runner que tem todas as etiquetas pedidas.
+  matching=".jobs[] | select(.status==\"queued\" and ((.labels|map(ascii_downcase)) as \$l | \$l!=[] and (\$l-(\"$label\"|split(\",\")))==[])) | .id"
   for run in $runs; do
-    auto_list "$run" "repos/$repo/actions/runs/$run/jobs?filter=latest" \
-      ".jobs[] | select(.status==\"queued\" and (.labels|map(ascii_downcase))==[\"$label\"]) | .id"
+    auto_list "$run" "repos/$repo/actions/runs/$run/jobs?filter=latest" "$matching"
     [ -z "$ids" ] || return 0
   done
   return 1

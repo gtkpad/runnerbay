@@ -17,6 +17,7 @@ case "$*" in
      [ "${RELOAD_FAILURE:-0}" = 0 ] || exit 1
    else echo registered; fi ;;
  *'bash -s'*) cat >/dev/null;;
+ *'jq -er .agentName '*) echo orb-22;;
  *'jq '*) echo 7;;
  *'cat '*.service|*'list-unit-files'*) echo actions.runner.b.service;;
  *'systemctl show '*User*) echo gha22;;

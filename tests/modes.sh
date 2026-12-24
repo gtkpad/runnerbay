@@ -82,9 +82,9 @@ socket() (
   python3 -I -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "${1##*/}"
 )
 linux_host() (
-  local arch=$1 cpus=$3 digest=$4 limits
+  local arch=$1 cpus=$3 digest=$4 limits general=runnerbay-linux-container-$1
   export HOST_OS=Linux HOST_ARCH=$2 CPUS=$5 HOME=$tmp/$arch MOCK=$tmp/$arch XDG_RUNTIME_DIR=$tmp/$arch/run
-  export LABEL=runnerbay-linux-container-$arch NAME=runnerbay-linux-container-$arch-22
+  export LABEL=$general,$general-servidor NAME=$general-22 RUNNER=$general-22-servidor
   cli=$tmp/linux.sh
   mkdir -p "$XDG_RUNTIME_DIR" "$HOME/bin"
   printf '#!/bin/bash\ntouch "$MOCK/orb"\n' > "$HOME/bin/orb"
@@ -131,6 +131,7 @@ linux_host() (
   grep -q '^Aviso: Sem linger, o runner para quando a sessão termina .*sudo loginctl enable-linger' "$tmp/out"
   SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' "$cli" register a/b --mode container
   [ "$(grep -c '^create ' "$MOCK/calls")" = 1 ]
+  grep -q " _ https://github.com/a/b $RUNNER $LABEL\$" "$MOCK/calls"
   grep '^create ' "$MOCK/calls" | grep -q -- "--cpus $cpus --memory 8g --pids-limit 512 --log-driver local --restart unless-stopped "
   grep -qx "FROM ghcr.io/actions/actions-runner@sha256:$digest" "$MOCK/Dockerfile"
   NANO=$((cpus*1000000000+1)) reject "$cli" stop linux --mode container
@@ -149,6 +150,16 @@ linux_host() (
   done
   echo running > "$MOCK/state"
   "$cli" status | grep "$NAME modo=container máquina=running serviço=active GitHub=online"
+  # A API não garante a ordem das etiquetas, e o runner restrito não pode ter outras nem perder uma.
+  LABEL=$general-servidor,$general "$cli" status | grep 'GitHub=online'
+  for labels in "$LABEL,self-hosted" "$general,extra,$general-servidor"; do
+    LABEL=$labels reject "$cli" stop linux --mode container
+    grep -q 'Etiquetas adicionais em runner restrito' "$tmp/out"
+  done
+  for labels in "$general" "$general-servidor" "$general,$general-outra"; do
+    LABEL=$labels reject "$cli" stop linux --mode container
+    grep -q "etiquetas em conflito: $RUNNER" "$tmp/out"
+  done
   # Uma entrada inválida ou um provedor fora do ar não esconde os outros projetos.
   inventory=$HOME/.config/runnerbay
   echo '{}' > "$inventory/linux-1.json"
@@ -173,11 +184,68 @@ linux_host() (
   [ "$(cat "$MOCK/state")" = exited ]
   "$cli" start linux --mode container
   [ "$(cat "$MOCK/state")" = running ]
+  # Sem inventário, o container existente não é adotado, substituído nem duplicado no GitHub.
+  entry=$inventory/linux-container-22.json
+  mv "$entry" "$tmp/entry"
+  : > "$MOCK/calls"
+  for lost in "$RUNNER $LABEL" "$NAME $general"; do
+    RUNNER=${lost% *} LABEL=${lost#* } reject "$cli" register a/b --mode container
+    grep -q "docker --host unix://$SOCKET rm -f $NAME" "$tmp/out"
+  done
+  if grep -Eq '^(create|start|stop|rm) |config.sh|registration-token' "$MOCK/calls"; then exit 1; fi
+  # Um registro anterior à etiqueta por máquina continua igual, com o nome antigo.
+  jq 'del(.name)' "$tmp/entry" > "$tmp/legacy"
+  cp "$tmp/legacy" "$entry"
+  (
+    export RUNNER=$NAME LABEL=$general
+    "$cli" register a/b --mode container | grep "Etiquetas: $general\$"
+    "$cli" restart linux --mode container
+  )
+  cmp "$tmp/legacy" "$entry"
+  if grep -Eq '^create |config.sh' "$MOCK/calls"; then exit 1; fi
   [ ! -e "$MOCK/orb" ]
   if grep -r 'fake-secret' "$MOCK/calls" "$HOME/.config"; then exit 1; fi
   rm "$tmp/system.sock"
 )
 linux_host x64 x86_64 4 f785cf777eff0c86b6b5fc77c12879a09f00f89a138ae3dba9a268b2203dac50 16
 linux_host arm64 aarch64 2 07b2e8de9e0a6a879578d0103012b6cea1317f765d92d9e163ab72efc25d9da4 2
+
+# Duas máquinas com o mesmo projeto. A outra está sempre ocupada, e as duas têm o mesmo uname -n.
+on_machine() (
+  local general=runnerbay-linux-container-x64 name=$1 rid=$2 other=$3 other_rid=$4
+  shift 4
+  export HOST_OS=Linux HOST_ARCH=x86_64 HOST_NAME=alfa HOME=$tmp/$name MOCK=$tmp/$name XDG_RUNTIME_DIR=$tmp/$name/run
+  export SOCKET=$XDG_RUNTIME_DIR/docker.sock RID=$rid NAME=$general-22 RUNNER=$general-22-$name LABEL=$general,$general-$name
+  if [ ! -e "$tmp/$other/removed" ]; then
+    export EXTRA_RUNNERS=$other_rid$'\t'$general-22-$other$'\tonline\ttrue\t'$general,$general-$other
+  fi
+  "$@"
+)
+alfa() { on_machine alfa 7 beta 8 "$@"; }
+beta() { on_machine beta 8 alfa 7 "$@"; }
+for name in alfa beta; do
+  mkdir -p "$tmp/$name/run" "$tmp/$name/.config/runnerbay"
+  touch "$tmp/$name/removed"
+  socket "$tmp/$name/run/docker.sock"
+done
+alfa "$cli" register a/b --mode container | grep '1 de 1'
+beta reject "$cli" register a/b --mode container
+grep -q 'container-x64-22-alfa já existe no GitHub (online), .*defina outro para esta em ~/.config/runnerbay/machine' "$tmp/out"
+[ ! -e "$tmp/beta/state" ]
+echo Beta.exemplo.com > "$tmp/beta/.config/runnerbay/machine"
+beta "$cli" register a/b --mode container | grep 'Etiquetas: runnerbay-linux-container-x64, runnerbay-linux-container-x64-beta$'
+alfa "$cli" register a/b --mode container | grep '1 de 1'
+for pair in alfa:7 beta:8; do
+  name=${pair%:*}
+  jq -e --arg name "runnerbay-linux-container-x64-22-$name" --arg runner "${pair#*:}" '.name==$name and .runner==$runner' \
+    "$tmp/$name/.config/runnerbay/linux-container-22.json" >/dev/null
+  [ "$(grep -c '^create ' "$tmp/$name/calls")" = 1 ]
+done
+alfa "$cli" stop linux --mode container
+[ "$(cat "$tmp/alfa/state") $(cat "$tmp/beta/state")" = 'exited running' ]
+beta "$cli" status | grep 'máquina=running serviço=active GitHub=online job=false'
+alfa "$cli" start linux --mode container
+beta "$cli" stop linux --mode container
+[ "$(cat "$tmp/alfa/state") $(cat "$tmp/beta/state")" = 'running exited' ]
 bash tests/auto.sh
 echo 'modos OK'

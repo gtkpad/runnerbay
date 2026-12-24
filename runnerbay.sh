@@ -423,7 +423,7 @@ lookup() {
   local rows
   rows=$(gh api --paginate "repos/$repo/actions/runners?per_page=100" --jq '.runners[] | [.id,.name,.status,.busy,([.labels[].name]|join(","))] | @tsv') || fail "Falha ao consultar runners de $repo."
   remote=; online=ausente; busy=desconhecido
-  local rid name status active labels
+  local rid name status active labels wanted
   while IFS=$'\t' read -r rid name status active labels; do
     [ -n "$rid" ] || continue
     [[ "$rid" =~ ^[0-9]+$ && -n "$name" && "$active" =~ ^(true|false)$ && "$status" =~ ^(online|offline)$ ]] || fail 'Resposta de runners inválida.'
@@ -431,14 +431,19 @@ lookup() {
       [ "$rid" != "$saved" ] || fail "ID $rid com outro nome."
       continue
     fi
-    [[ "$rid" =~ ^[0-9]+$ && -z "$remote" && ",$labels," == *",$label,"* ]] || fail "Nome ou etiquetas em conflito: $runner_name"
-    [ "$mode" = vm ] || [ "$labels" = "$label" ] || fail 'Etiquetas adicionais em runner restrito.'
+    for wanted in ${label//,/ }; do
+      [[ -z "$remote" && ",$labels," == *",$wanted,"* ]] || fail "Nome ou etiquetas em conflito: $runner_name"
+    done
+    # A API não garante a ordem das etiquetas.
+    [ "$mode" = vm ] || [ "$(tr , '\n' <<<"$labels" | sort)" = "$(tr , '\n' <<<"$label" | sort)" ] || fail 'Etiquetas adicionais em runner restrito.'
     remote=$rid; online=$status; busy=$active
   done <<<"$rows"
 }
 
 runner_elsewhere() {
-  fail "O runner $runner_name já existe no GitHub ($online), mas não neste host. Se ele pertence a outra máquina, não o remova. Se é resto deste host, remova-o em Settings → Actions → Runners e registre de novo."
+  local rename=''
+  if [[ "$label" = *,* ]]; then rename=' Se as duas têm o mesmo nome, defina outro para esta em ~/.config/runnerbay/machine e registre de novo.'; fi
+  fail "O runner $runner_name já existe no GitHub ($online), mas não neste host. Se ele pertence a outra máquina, não o remova.$rename Se é resto deste host, remova-o em Settings → Actions → Runners e registre de novo."
 }
 
 reconcile() {
@@ -455,7 +460,7 @@ wait_online() {
   for ((attempt=0; attempt<30; attempt++)); do
     confirm_remote
     if [ "$online" = online ]; then
-      printf '✓ %s online em %s (%s)\n' "$repo" "$machine" "$runner_id"
+      printf '✓ %s online em %s (%s). Etiquetas: %s\n' "$repo" "$machine" "$runner_id" "${label//,/, }"
       return
     fi
     sleep 3
@@ -518,19 +523,41 @@ identity() {
   fi
 }
 
+# Adota o nome gravado no registro. O de um registro novo no Linux termina com o nome da máquina.
+use_name() {
+  local suffix=${1#"$runner_name-"}
+  if [ -z "$1" ] || [ "$1" = "$runner_name" ]; then return; fi
+  [[ "$host" = linux && "$1" = "$runner_name-$suffix" && "$suffix" =~ ^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$ ]] || fail "Nome de runner inválido: $1"
+  label=$label,$label-$suffix
+  runner_name=$1
+}
+
+machine_suffix() {
+  local value
+  if [ -f "$root/machine" ]; then value=$(<"$root/machine"); else value=$(uname -n); fi
+  value=$(printf %s "${value%%.*}" | LC_ALL=C tr A-Z a-z | LC_ALL=C tr -cs a-z0-9 -)
+  value=${value#-}
+  # O GitHub limita o nome do runner a 64 caracteres.
+  value=${value:0:20}
+  value=${value%-}
+  [ -n "$value" ] || fail 'O nome desta máquina não tem letras sem acento nem números. Defina outro em ~/.config/runnerbay/machine.'
+  printf '%s\n' "$value"
+}
+
 save() {
-  local tmp
+  local tmp name=''
+  if [[ "$label" = *,* ]]; then name=$runner_name; fi
   tmp=$(mktemp "$root/.entry.XXXXXXXX")
   jq -n --arg image "${image_id:-}" --arg instance "${instance:-}" --arg mode "$mode" --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
-    --arg machine "$machine" --arg runner "$runner_id" --arg shared "$shared" \
-    '{mode:$mode,repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared} + (if $mode=="container" then {instance:$instance,image:$image} else {} end)' > "$tmp"
+    --arg machine "$machine" --arg runner "$runner_id" --arg shared "$shared" --arg name "$name" \
+    '{mode:$mode,repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared} + (if $mode=="container" then {instance:$instance,image:$image} else {} end) + (if $name=="" then {} else {name:$name} end)' > "$tmp"
   mv -f "$tmp" "$file"
 }
 
 load() {
-  local row expected
-  row=$(jq -er 'select(type=="object") | [.repo,.os,.id,.owner,.machine,.runner,.shared,(if has("mode") then .mode else "vm" end),(.instance // "-"),(if has("image") then .image else "legacy" end)]|@tsv' "$1")
-  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared mode instance image_id <<<"$row"
+  local row expected name
+  row=$(jq -er 'select(type=="object") | [.repo,.os,.id,.owner,.machine,.runner,.shared,(if has("mode") then .mode else "vm" end),(.instance // "-"),(if has("image") then .image else "legacy" end),(.name // "")]|@tsv' "$1")
+  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared mode instance image_id name <<<"$row"
   [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ && "$os" =~ ^(linux|windows|macos)$ && "$repo_id" =~ ^[0-9]+$ && "$owner_id" =~ ^[0-9]+$ && "$saved" =~ ^[0-9]+$ && "$shared" =~ ^[01]$ ]] || fail "Inventário inválido: $1"
   [ "$shared" = 0 ] || [ "$mode:$os" = vm:linux ] || fail 'Compartilhamento inválido.'
   if [ "$mode" = container ]; then
@@ -539,6 +566,7 @@ load() {
   fi
   identity
   [ "$machine" = "$expected" ] && [ "$file" = "$1" ] || fail 'Inventário inconsistente.'
+  use_name "$name"
   runner_id=$saved
 }
 capacity() {
@@ -594,7 +622,7 @@ confirm_machine_projects() (
 )
 
 setup_repo() {
-  local instance='' saved='' runner_id='' original
+  local instance='' saved='' runner_id='' original suffix
   capacity
   metadata "$1"
   identity
@@ -602,6 +630,9 @@ setup_repo() {
     original=$repo:$machine:$owner_id
     load "$file"
     [ "$original" = "$repo:$machine:$owner_id" ] || fail 'Modo ou identidade mudou. Nada substituído.'
+  elif [ "$host" = linux ] && { [ "$provider" != systemd ] || systemd_named; }; then
+    suffix=$(machine_suffix)
+    use_name "$runner_name-$suffix"
   fi
   lookup
   power_state
@@ -920,14 +951,15 @@ auto_check() {
 }
 
 auto_queued() {
-  local status run runs=''
+  local status run runs='' matching
   for status in queued in_progress; do
     auto_list "$status" "repos/$repo/actions/runs?status=$status" '.workflow_runs[].id'
     runs="$runs $ids"
   done
+  # O GitHub entrega o job ao runner que tem todas as etiquetas pedidas.
+  matching=".jobs[] | select(.status==\"queued\" and ((.labels|map(ascii_downcase)) as \$l | \$l!=[] and (\$l-(\"$label\"|split(\",\")))==[])) | .id"
   for run in $runs; do
-    auto_list "$run" "repos/$repo/actions/runs/$run/jobs?filter=latest" \
-      ".jobs[] | select(.status==\"queued\" and (.labels|map(ascii_downcase))==[\"$label\"]) | .id"
+    auto_list "$run" "repos/$repo/actions/runs/$run/jobs?filter=latest" "$matching"
     [ -z "$ids" ] || return 0
   done
   return 1
@@ -1041,7 +1073,7 @@ LINUX
 }
 
 linux_register() {
-  local state unit
+  local state unit found
   state=$(guest bash -s -- "$user" "$dir" <<'LINUX'
 set -euo pipefail
 user=$1; dir=$2
@@ -1058,10 +1090,21 @@ else echo new; fi
 LINUX
 )
   case "$state" in
-    registered) linux_identity; reconcile ;;
+    registered)
+      # Sem inventário, vale o nome com que a VM se registrou.
+      if [ -z "$saved" ]; then
+        found=$(guest jq -er .agentName "$dir/.runner") || fail "Registro ilegível em $machine."
+        identity
+        use_name "$found"
+        lookup
+      fi
+      linux_identity
+      reconcile ;;
     # O runner apaga a própria configuração quando o GitHub informa que o registro não existe mais.
     removed) [ -z "$remote" ] || runner_elsewhere ;;
-    new) [ -z "$remote$saved" ] || fail 'Conflito de registro.' ;;
+    new)
+      [ -z "$saved" ] || fail 'Conflito de registro.'
+      [ -z "$remote" ] || runner_elsewhere ;;
     *) fail 'Conflito de registro.' ;;
   esac
   if [ "$state" != new ] && [ -z "$remote" ]; then
@@ -1978,6 +2021,12 @@ systemd_account() {
   unit_file=/etc/systemd/system/$unit
 }
 
+# O controle instalado antes da 0.3.0 não recebe o nome da máquina e só registra com o nome antigo.
+systemd_named() {
+  systemd_account
+  grep -qs 'read -r sha machine' "$base/control"
+}
+
 systemd_install() {
   systemd_account
   if [ -e "$base" ] || [ -L "$base" ]; then systemd_verify; return; fi
@@ -2038,9 +2087,11 @@ cd -P "$HOME"
 if [ "$1" = configure ]; then
   read -r repo
   read -r version
-  read -r sha
+  read -r sha machine
   [[ "$repo" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ && "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$sha" =~ ^[0-9a-f]{64}$ ]] || exit 1
+  [[ -z "$machine" || "$machine" =~ ^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$ ]] || exit 1
   case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac
+  label=runnerbay-linux-native-$arch
   # Sem .runner, a pasta é resto de uma tentativa interrompida.
   if [ -e runner/.runner ]; then
     echo "Já existe um registro em $HOME/runner. Se o runner não aparece mais no GitHub, remova a pasta e registre de novo: sudo rm -r $HOME/runner" >&2
@@ -2056,7 +2107,7 @@ if [ "$1" = configure ]; then
   read -r ACTIONS_RUNNER_INPUT_TOKEN
   export ACTIONS_RUNNER_INPUT_TOKEN
   exec ./config.sh --unattended --no-default-labels --url "https://github.com/$repo" \
-    --name "runnerbay-linux-native-$arch-$repo_id" --labels "runnerbay-linux-native-$arch" --work _work
+    --name "$label-$repo_id${machine:+-$machine}" --labels "$label${machine:+,$label-$machine}" --work _work
 fi
 cd -P runner
 [ "$PWD" = "$HOME/runner" ] || exit 1
@@ -2167,11 +2218,12 @@ systemd_identity() {
 }
 
 systemd_register() {
+  local suffix=${runner_name#"$machine"}
   if [ -z "$saved" ]; then
     [ -z "$remote" ] || runner_elsewhere
     [ "$power" = stopped ] || fail 'Instalação nativa conflitante.'
     release_for linux "$host_arch" tar.gz
-    { printf '%s\n' "$repo" "$version" "${sha#sha256:}"; token; } | systemd_control configure
+    { printf '%s\n' "$repo" "$version" "${sha#sha256:}${suffix/#-/ }"; token; } | systemd_control configure
   fi
   systemd_identity
   reconcile

@@ -6,7 +6,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp MOCK=$tmp PATH="$tmp/bin:$PWD/tests/mocks:$PATH" TMPDIR=$tmp/temp
 export HOST_OS=Linux HOST_ARCH=x86_64 XDG_RUNTIME_DIR=$tmp/run SOCKET=$tmp/run/docker.sock
-export LABEL=runnerbay-linux-container-x64 NAME=runnerbay-linux-container-x64-22
+general=runnerbay-linux-container-x64
+export LABEL=$general,$general-servidor NAME=$general-22 RUNNER=$general-22-servidor
 unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION DBUS_SESSION_BUS_ADDRESS
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "Sucesso inesperado: $*"; exit 1; fi; }
 trap 'echo "Falha: $BASH_COMMAND (linhas $LINENO ${BASH_LINENO[*]})"; cat "$tmp/out"' ERR
@@ -92,7 +93,7 @@ loop() {
   CYCLES=$1 STEP=$2 "$cli" auto run > "$tmp/out" 2>&1
 }
 power() { [ "$(cat "$tmp/state")" = "$1" ]; }
-queue() { jq -n --arg label "$LABEL" "$1" > "$tmp/queue.json"; }
+queue() { jq -n --arg label "$general" --arg own "$general-servidor" "$1" > "$tmp/queue.json"; }
 stopped() { echo exited > "$tmp/state"; mkdir -p "$state"; touch "$state/linux-container-22.seen"; }
 
 queue '{}'
@@ -102,7 +103,7 @@ power exited
 [ ! -s "$tmp/out" ]
 [ "$(sort "$tmp/http" | uniq -c | tr -s ' \n' ' ')" = ' 2 200 2 304 ' ]
 
-for labels in '[$label,"self-hosted"]' '["ubuntu-latest"]' '[$label+"x"]' '[]'; do
+for labels in '[$label,"self-hosted"]' '["ubuntu-latest"]' '[$label+"x"]' '[$label+"-outra"]' '[$label,$label+"-outra"]' '[]'; do
   queue "{queued:[{id:5}],\"5\":[{id:50,status:\"queued\",labels:$labels}]}"
   loop 1 15
   power exited
@@ -119,15 +120,29 @@ power running
 grep -q '^linux-container-22: Job na fila, ligando. .*online' "$tmp/out"
 [ "$(wc -l < "$tmp/out" | tr -d ' ')" = 1 ]
 
-stopped
-queue '{queued:[{id:5}],"5":[{id:50,status:"queued",labels:[$label|ascii_upcase]}]}'
-loop 1 15
-power running
+for labels in '[$label|ascii_upcase]' '[$own]' '[$own,$label]'; do
+  stopped
+  queue "{queued:[{id:5}],\"5\":[{id:50,status:\"queued\",labels:$labels}]}"
+  loop 1 15
+  power running
+done
+
+# O registro anterior à etiqueta por máquina só atende a etiqueta geral.
+entry=$tmp/.config/runnerbay/linux-container-22.json
+cp "$entry" "$tmp/entry"
+jq 'del(.name)' "$tmp/entry" > "$entry"
+for expected in 'exited [$own]' 'exited [$label,$own]' 'running [$label]'; do
+  stopped
+  queue "{queued:[{id:5}],\"5\":[{id:50,status:\"queued\",labels:${expected#* }}]}"
+  RUNNER=$NAME LABEL=$general loop 1 15
+  power "${expected%% *}"
+done
+cp "$tmp/entry" "$entry"
 
 # O job que surge depois de uma resposta 304 e fica na segunda página também liga.
 queue '{in_progress:[{id:5}],"5":[range(120)|{id:.,status:"queued",labels:["ubuntu-latest"]}]}'
 stopped
-export HOOK="jq '.\"5\"[110].labels=[\"$LABEL\"]' \$MOCK/queue.json > \$MOCK/next; mv \$MOCK/next \$MOCK/queue.json"
+export HOOK="jq '.\"5\"[110].labels=[\"$general\"]' \$MOCK/queue.json > \$MOCK/next; mv \$MOCK/next \$MOCK/queue.json"
 HOOK_CYCLE=2 loop 2 15
 power exited
 HOOK_CYCLE=2 loop 3 15

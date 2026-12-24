@@ -82,7 +82,7 @@ lookup() {
   local rows
   rows=$(gh api --paginate "repos/$repo/actions/runners?per_page=100" --jq '.runners[] | [.id,.name,.status,.busy,([.labels[].name]|join(","))] | @tsv') || fail "Falha ao consultar runners de $repo."
   remote=; online=ausente; busy=desconhecido
-  local rid name status active labels
+  local rid name status active labels wanted
   while IFS=$'\t' read -r rid name status active labels; do
     [ -n "$rid" ] || continue
     [[ "$rid" =~ ^[0-9]+$ && -n "$name" && "$active" =~ ^(true|false)$ && "$status" =~ ^(online|offline)$ ]] || fail 'Resposta de runners inválida.'
@@ -90,14 +90,19 @@ lookup() {
       [ "$rid" != "$saved" ] || fail "ID $rid com outro nome."
       continue
     fi
-    [[ "$rid" =~ ^[0-9]+$ && -z "$remote" && ",$labels," == *",$label,"* ]] || fail "Nome ou etiquetas em conflito: $runner_name"
-    [ "$mode" = vm ] || [ "$labels" = "$label" ] || fail 'Etiquetas adicionais em runner restrito.'
+    for wanted in ${label//,/ }; do
+      [[ -z "$remote" && ",$labels," == *",$wanted,"* ]] || fail "Nome ou etiquetas em conflito: $runner_name"
+    done
+    # A API não garante a ordem das etiquetas.
+    [ "$mode" = vm ] || [ "$(tr , '\n' <<<"$labels" | sort)" = "$(tr , '\n' <<<"$label" | sort)" ] || fail 'Etiquetas adicionais em runner restrito.'
     remote=$rid; online=$status; busy=$active
   done <<<"$rows"
 }
 
 runner_elsewhere() {
-  fail "O runner $runner_name já existe no GitHub ($online), mas não neste host. Se ele pertence a outra máquina, não o remova. Se é resto deste host, remova-o em Settings → Actions → Runners e registre de novo."
+  local rename=''
+  if [[ "$label" = *,* ]]; then rename=' Se as duas têm o mesmo nome, defina outro para esta em ~/.config/runnerbay/machine e registre de novo.'; fi
+  fail "O runner $runner_name já existe no GitHub ($online), mas não neste host. Se ele pertence a outra máquina, não o remova.$rename Se é resto deste host, remova-o em Settings → Actions → Runners e registre de novo."
 }
 
 reconcile() {
@@ -114,7 +119,7 @@ wait_online() {
   for ((attempt=0; attempt<30; attempt++)); do
     confirm_remote
     if [ "$online" = online ]; then
-      printf '✓ %s online em %s (%s)\n' "$repo" "$machine" "$runner_id"
+      printf '✓ %s online em %s (%s). Etiquetas: %s\n' "$repo" "$machine" "$runner_id" "${label//,/, }"
       return
     fi
     sleep 3

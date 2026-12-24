@@ -80,7 +80,7 @@ LINUX
 }
 
 linux_register() {
-  local state unit
+  local state unit found
   state=$(guest bash -s -- "$user" "$dir" <<'LINUX'
 set -euo pipefail
 user=$1; dir=$2
@@ -97,10 +97,21 @@ else echo new; fi
 LINUX
 )
   case "$state" in
-    registered) linux_identity; reconcile ;;
+    registered)
+      # Sem inventário, vale o nome com que a VM se registrou.
+      if [ -z "$saved" ]; then
+        found=$(guest jq -er .agentName "$dir/.runner") || fail "Registro ilegível em $machine."
+        identity
+        use_name "$found"
+        lookup
+      fi
+      linux_identity
+      reconcile ;;
     # O runner apaga a própria configuração quando o GitHub informa que o registro não existe mais.
     removed) [ -z "$remote" ] || runner_elsewhere ;;
-    new) [ -z "$remote$saved" ] || fail 'Conflito de registro.' ;;
+    new)
+      [ -z "$saved" ] || fail 'Conflito de registro.'
+      [ -z "$remote" ] || runner_elsewhere ;;
     *) fail 'Conflito de registro.' ;;
   esac
   if [ "$state" != new ] && [ -z "$remote" ]; then

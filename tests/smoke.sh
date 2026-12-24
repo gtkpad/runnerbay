@@ -259,6 +259,55 @@ native macos 0 native runnerbay-macos-native-22 runnerbay-macos-native-22 runner
 CASES
 done
 
+# O nome da máquina vem de uname -n. O arquivo machine tem preferência e passa pela mesma limpeza.
+(
+  source src/cli.sh
+  source src/inventory.sh
+  root=$tmp/names; host=linux; host_arch=arm64; mode=container; os=linux; shared=0; repo_id=1234567890; owner_id=1
+  mkdir "$root"
+  while IFS='|' read -r value expected; do
+    printf '%s\n' "$value" > "$tmp/value"
+    for source in uname machine; do
+      if [ "$source" = machine ]; then mv "$tmp/value" "$root/machine"; value=ignorado; fi
+      suffix=$(HOST_NAME=$value machine_suffix)
+      [ "$suffix" = "$expected" ] || { echo "Nome inesperado por $source: $suffix, e não $expected"; exit 1; }
+    done
+    rm "$root/machine"
+    identity
+    use_name "$runner_name-$suffix"
+    [ "$label" = "runnerbay-linux-container-arm64,runnerbay-linux-container-arm64-$expected" ]
+    [ "${#runner_name}" -le 64 ]
+  done <<'CASES'
+servidor|servidor
+138-219-252-3|138-219-252-3
+Dev.Exemplo.COM|dev
+São Paulo|s-o-paulo
+_dev_|dev
+servidor-de-integracao-continua|servidor-de-integrac
+abcdefghijklmnopqrs-tuv|abcdefghijklmnopqrs
+CASES
+  for value in '@@@' '.exemplo.com' 'çã'; do
+    if (HOST_NAME=$value machine_suffix) 2>"$tmp/out"; then exit 1; fi
+    grep -q 'Defina outro em ~/.config/runnerbay/machine' "$tmp/out"
+  done
+  : > "$root/machine"
+  if (machine_suffix) 2>"$tmp/out"; then exit 1; fi
+
+  identity
+  prefix=$runner_name
+  for value in '' "$prefix"; do
+    use_name "$value"
+    [ "$runner_name $label" = "$prefix runnerbay-linux-container-arm64" ]
+  done
+  for value in orb-22 "${prefix}1-dev" "$prefix-" "$prefix--dev" "$prefix-dev-" "$prefix-a,b" "$prefix-a\"b" "$prefix-a b" "$prefix-abcdefghijklmnopqrstu"; do
+    if (use_name "$value") 2>"$tmp/out"; then echo "Nome aceito: $value"; exit 1; fi
+    grep -Fq "Nome de runner inválido: $value" "$tmp/out"
+  done
+  host=macos
+  identity
+  if (use_name "$runner_name-dev") 2>"$tmp/out"; then exit 1; fi
+)
+
 (
   export HOST_OS=Linux HOME=$tmp/linux MOCK=$tmp/linux SHELL=/bin/bash
   for pair in x86_64:x64 aarch64:arm64 arm64:arm64; do
@@ -380,7 +429,7 @@ RULES
   grep -q 'exige um Mac' "$tmp/out"
   [ ! -s "$HOME/calls" ]
 
-  export NAME=runnerbay-linux-x64-22 LABEL=runnerbay-linux-x64
+  export NAME=runnerbay-linux-x64-22-servidor LABEL=runnerbay-linux-x64,runnerbay-linux-x64-servidor
   rm "$inventory/macos-22.json"
   touch "$HOME/removed"
   NO_KVM=1 reject "$cli" register a/b
@@ -397,18 +446,19 @@ RULES
   [ ! -e "$HOME/guest" ] && [ ! -e "$inventory/linux-22.json" ] || exit 1
 
   # A VM que ficou sem rede é aproveitada na nova tentativa.
-  "$cli" register a/b | grep '1 de 1'
+  "$cli" register a/b > "$tmp/out"
+  grep -Fxq '✓ a/b online em runnerbay-linux-x64-22 (7). Etiquetas: runnerbay-linux-x64, runnerbay-linux-x64-servidor' "$tmp/out"
   "$cli" register a/b | grep '1 de 1'
   [ "$(grep -c '^incus launch ' "$HOME/calls")" = 1 ]
   [ "$(grep -c 'exec ./config.sh' "$HOME/calls")" = 1 ]
-  grep -q ' _ /home/gha22/actions-runner a/b runnerbay-linux-x64-22 runnerbay-linux-x64$' "$HOME/calls"
+  grep -q ' _ /home/gha22/actions-runner a/b runnerbay-linux-x64-22-servidor runnerbay-linux-x64,runnerbay-linux-x64-servidor$' "$HOME/calls"
   if grep -r fake-secret "$HOME/calls" "$inventory"; then exit 1; fi
-  jq -e '.machine=="runnerbay-linux-x64-22" and .runner=="7"' "$inventory/linux-22.json" >/dev/null
+  jq -e '.machine=="runnerbay-linux-x64-22" and .runner=="7" and .name=="runnerbay-linux-x64-22-servidor"' "$inventory/linux-22.json" >/dev/null
   # Quando o GitHub remove o registro, o runner ligado apaga a própria configuração e o serviço fica.
   runner=$HOME/guest
   rm "$runner/.runner" "$runner/.credentials"
   reject "$cli" register a/b
-  grep -q 'runnerbay-linux-x64-22 já existe no GitHub (online), mas não neste host. .* não o remova' "$tmp/out"
+  grep -q 'runnerbay-linux-x64-22-servidor já existe no GitHub (online), mas não neste host. .* não o remova' "$tmp/out"
   [ ! -e "$runner/.runner" ] && [ -z "$(find "$runner" -name '.previous.*')" ] || exit 1
   touch "$HOME/removed" "$HOME/api-error"
   reject "$cli" register a/b
@@ -449,16 +499,23 @@ RULES
   HOST_ARCH=aarch64 reject "$cli" status
   grep -q 'Inventário inconsistente' "$tmp/out"
   cp "$inventory/linux-22.json" "$tmp/x64-entry"
+  cp "$runner/.runner" "$tmp/x64-runner"
   sed 's/x64/arm64/' "$tmp/x64-entry" > "$inventory/linux-22.json"
-  HOST_ARCH=aarch64 GUEST_ARCH=arm64 LABEL=runnerbay-linux-arm64 NAME=runnerbay-linux-arm64-22 VM=runnerbay-linux-arm64-22 \
+  sed 's/x64/arm64/' "$tmp/x64-runner" > "$runner/.runner"
+  HOST_ARCH=aarch64 GUEST_ARCH=arm64 LABEL=${LABEL//x64/arm64} NAME=${NAME/x64/arm64} VM=runnerbay-linux-arm64-22 \
     "$cli" status | grep 'serviço=active'
   cp "$tmp/x64-entry" "$inventory/linux-22.json"
+  cp "$tmp/x64-runner" "$runner/.runner"
   VM_TYPE=container reject "$cli" status
   VM_OS=Debian reject "$cli" status
   VM=outra "$cli" status | grep 'máquina=absent'
   # O runner da VM também leva as etiquetas padrão, e o projeto pode ter runners de outras máquinas.
   other=$'offline\ttrue\tself-hosted,Linux,X64,runnerbay-linux-x64'
-  LABEL=self-hosted,Linux,X64,$LABEL EXTRA_RUNNERS=$'8\toutra-maquina\t'$other "$cli" status | grep 'GitHub=online job=false'
+  LABEL=runnerbay-linux-x64-servidor,self-hosted,Linux,X64,runnerbay-linux-x64 \
+    EXTRA_RUNNERS=$'8\trunnerbay-linux-x64-22-outra\t'$other,runnerbay-linux-x64-outra$'\n9\trunnerbay-linux-x64-22\t'$other \
+    "$cli" status | grep 'GitHub=online job=false'
+  LABEL=self-hosted,Linux,X64,runnerbay-linux-x64 reject "$cli" status
+  grep -q "em conflito: $NAME" "$tmp/out"
   EXTRA_RUNNERS=$'8\t'$NAME$'\t'$other reject "$cli" status
   grep -q "em conflito: $NAME" "$tmp/out"
   echo Frozen > "$HOME/power"
@@ -491,6 +548,55 @@ RULES
   "$cli" start linux
   "$cli" logs linux
 
+  # Sem inventário, a VM existente é readotada com o nome que já tem, mesmo que o da máquina tenha mudado.
+  cp "$inventory/linux-22.json" "$tmp/entry"
+  cp "$runner/.runner" "$tmp/runner"
+  : > "$HOME/calls"
+  rm "$inventory/linux-22.json"
+  echo '@' > "$inventory/machine"
+  reject "$cli" register a/b
+  grep -q 'Defina outro em ~/.config/runnerbay/machine' "$tmp/out"
+  [ ! -e "$inventory/linux-22.json" ]
+  echo novo-nome > "$inventory/machine"
+  "$cli" register a/b | grep '1 de 1'
+  cmp "$tmp/entry" "$inventory/linux-22.json"
+  # Os registros anteriores à etiqueta por máquina seguem com o nome antigo, e outro runner pode usar o novo.
+  cat > "$tmp/legacy-entry" <<'ENTRY'
+{
+  "mode": "vm",
+  "repo": "a/b",
+  "os": "linux",
+  "id": "22",
+  "owner": "1",
+  "machine": "runnerbay-linux-x64-22",
+  "runner": "7",
+  "shared": "0"
+}
+ENTRY
+  sed 's/-servidor//' "$tmp/runner" > "$runner/.runner"
+  (
+    export EXTRA_RUNNERS=$'8\trunnerbay-linux-x64-22-novo-nome\t'$other,runnerbay-linux-x64-novo-nome
+    export NAME=runnerbay-linux-x64-22 LABEL=self-hosted,Linux,X64,runnerbay-linux-x64
+    rm "$inventory/linux-22.json"
+    for origin in perdido antigo; do
+      "$cli" register a/b > "$tmp/out"
+      grep -Fxq '✓ a/b online em runnerbay-linux-x64-22 (7). Etiquetas: runnerbay-linux-x64' "$tmp/out"
+      cmp "$tmp/legacy-entry" "$inventory/linux-22.json"
+    done
+    "$cli" restart linux
+    "$cli" status | grep 'serviço=active GitHub=online'
+    cmp "$tmp/legacy-entry" "$inventory/linux-22.json"
+  )
+  rm "$inventory/linux-22.json"
+  sed 's/runnerbay-linux-x64-22/outro/' "$tmp/runner" > "$runner/.runner"
+  reject "$cli" register a/b
+  grep -q 'Nome de runner inválido: outro-servidor' "$tmp/out"
+  [ ! -e "$inventory/linux-22.json" ]
+  if grep -q 'exec ./config.sh' "$HOME/calls"; then exit 1; fi
+  rm "$inventory/machine"
+  cp "$tmp/runner" "$runner/.runner"
+  cp "$tmp/entry" "$inventory/linux-22.json"
+
   VM=runnerbay-linux-user-1 reject "$cli" --compartilhar a/b
   grep -q 'Modo ou identidade mudou' "$tmp/out"
   rm "$inventory/linux-22.json"
@@ -513,6 +619,13 @@ RULES
   rm "$HOME/power"
   export VM=runnerbay-linux-user-1 OWNER=owner-1
   "$cli" --compartilhar a/b | grep '1 de 1'
+  # Uma VM compartilhada que ainda não tem este projeto encontra o runner de uma máquina com o mesmo nome.
+  mv "$inventory/linux-22.json" "$tmp/entry"
+  mv "$HOME/guest" "$HOME/guest.old"
+  reject "$cli" --compartilhar a/b
+  grep -q 'mesmo nome, defina outro para esta em ~/.config/runnerbay/machine' "$tmp/out"
+  mv "$HOME/guest.old" "$HOME/guest"
+  mv "$tmp/entry" "$inventory/linux-22.json"
   grep -q '^incus launch images:ubuntu/24.04 runnerbay-linux-user-1 .*limits.cpu=4 .*runnerbay-owner=owner-1 ' "$HOME/calls"
   "$cli" stop linux | grep 'afeta a/b'
   [ ! -e "$HOME/orb-no-linux" ]

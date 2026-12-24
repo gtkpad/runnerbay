@@ -51,7 +51,7 @@ confirm_machine_projects() (
 )
 
 setup_repo() {
-  local instance='' saved='' runner_id='' original
+  local instance='' saved='' runner_id='' original suffix
   capacity
   metadata "$1"
   identity
@@ -59,6 +59,9 @@ setup_repo() {
     original=$repo:$machine:$owner_id
     load "$file"
     [ "$original" = "$repo:$machine:$owner_id" ] || fail 'Modo ou identidade mudou. Nada substituído.'
+  elif [ "$host" = linux ] && { [ "$provider" != systemd ] || systemd_named; }; then
+    suffix=$(machine_suffix)
+    use_name "$runner_name-$suffix"
   fi
   lookup
   power_state

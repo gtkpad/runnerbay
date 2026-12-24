@@ -14,6 +14,12 @@ systemd_account() {
   unit_file=/etc/systemd/system/$unit
 }
 
+# O controle instalado antes da 0.3.0 não recebe o nome da máquina e só registra com o nome antigo.
+systemd_named() {
+  systemd_account
+  grep -qs 'read -r sha machine' "$base/control"
+}
+
 systemd_install() {
   systemd_account
   if [ -e "$base" ] || [ -L "$base" ]; then systemd_verify; return; fi
@@ -74,9 +80,11 @@ cd -P "$HOME"
 if [ "$1" = configure ]; then
   read -r repo
   read -r version
-  read -r sha
+  read -r sha machine
   [[ "$repo" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ && "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$sha" =~ ^[0-9a-f]{64}$ ]] || exit 1
+  [[ -z "$machine" || "$machine" =~ ^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$ ]] || exit 1
   case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac
+  label=runnerbay-linux-native-$arch
   # Sem .runner, a pasta é resto de uma tentativa interrompida.
   if [ -e runner/.runner ]; then
     echo "Já existe um registro em $HOME/runner. Se o runner não aparece mais no GitHub, remova a pasta e registre de novo: sudo rm -r $HOME/runner" >&2
@@ -92,7 +100,7 @@ if [ "$1" = configure ]; then
   read -r ACTIONS_RUNNER_INPUT_TOKEN
   export ACTIONS_RUNNER_INPUT_TOKEN
   exec ./config.sh --unattended --no-default-labels --url "https://github.com/$repo" \
-    --name "runnerbay-linux-native-$arch-$repo_id" --labels "runnerbay-linux-native-$arch" --work _work
+    --name "$label-$repo_id${machine:+-$machine}" --labels "$label${machine:+,$label-$machine}" --work _work
 fi
 cd -P runner
 [ "$PWD" = "$HOME/runner" ] || exit 1
@@ -203,11 +211,12 @@ systemd_identity() {
 }
 
 systemd_register() {
+  local suffix=${runner_name#"$machine"}
   if [ -z "$saved" ]; then
     [ -z "$remote" ] || runner_elsewhere
     [ "$power" = stopped ] || fail 'Instalação nativa conflitante.'
     release_for linux "$host_arch" tar.gz
-    { printf '%s\n' "$repo" "$version" "${sha#sha256:}"; token; } | systemd_control configure
+    { printf '%s\n' "$repo" "$version" "${sha#sha256:}${suffix/#-/ }"; token; } | systemd_control configure
   fi
   systemd_identity
   reconcile

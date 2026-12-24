@@ -47,7 +47,7 @@ case "$*" in
           $script"
       fi;;
     *'test ! -e '*) [ ! -e "$guest" ];;
-    *'jq '*) [ -s "$guest/.runner" ] || exit 2; echo "${RID:-7}";;
+    *'jq '*/.runner) "${@:5:$#-5}" "$guest/.runner";;
     *'cat '*.service|*'list-unit-files'*) echo actions.runner.b.service;;
     *'systemctl show '*User*) echo gha22;;
     *'systemctl show '*Directory*) echo /home/gha22/actions-runner;;
@@ -57,7 +57,8 @@ case "$*" in
       # Como o runner, recusa uma configuração já existente.
       [ ! -e "$guest/.runner" ] && [ ! -e "$guest/.runner_migrated" ] || exit 1
       mkdir -p "$guest"
-      echo '{}' | tee "$guest/.runner" > "$guest/.credentials"
+      touch "$guest/.credentials"
+      printf '{"agentName":"%s","gitHubUrl":"https://github.com/a/b","agentId":%s}\n' "${@:$#-1:1}" "${RID:-7}" > "$guest/.runner"
       echo actions.runner.b.service > "$guest/.service"
       rm "$MOCK/removed";;
     *'test -s '*.service) [ -s "$guest/.service" ];;

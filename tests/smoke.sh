@@ -637,6 +637,7 @@ ENTRY
 )
 echo 'smoke OK'
 bash tests/workflows.sh
+bash tests/remote.sh
 mkdir "$tmp/seed"
 ( source src/providers/utm.sh; scope=repo-22; windows_seed "$tmp/seed" )
 python3 -I -c 'import xml.etree.ElementTree as ET, sys; ET.parse(sys.argv[1])' "$tmp/seed/Autounattend.xml"

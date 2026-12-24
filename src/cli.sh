@@ -12,12 +12,13 @@ sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
 }
 detect_host() {
-  case "$(uname -s)" in
+  local system=${1-$(uname -sm)}
+  case "${system% *}" in
     Darwin) host=macos; vm=orbstack ;;
     Linux) host=linux; vm=incus ;;
     *) fail 'Execute no Mac ou no Linux.' ;;
   esac
-  case "$(uname -m)" in
+  case "${system#* }" in
     x86_64) host_arch=x64 ;;
     arm64|aarch64) host_arch=arm64 ;;
     *) fail 'Arquitetura não suportada. Use x64 ou ARM64.' ;;
@@ -44,6 +45,11 @@ check_linger() {
 need_brew() {
   command -v brew >/dev/null 2>&1 || fail 'Para instalar ferramentas ausentes, instale o Homebrew em https://brew.sh ou instale gh e OrbStack diretamente.'
 }
+check_adjust() {
+  [ $((all+count)) = 0 ] || fail 'Use --ajustar no clone sem listar projetos.'
+  need_apt git python3
+  python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))'
+}
 usage() {
   cat <<'HELP'
 RunnerBay — runners privados no Mac e no Linux
@@ -57,6 +63,7 @@ RunnerBay — runners privados no Mac e no Linux
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
   runnerbay auto on|off|status  Liga o container quando há job na fila (host Linux)
+  runnerbay --host MÁQUINA[,MÁQUINA] COMANDO  Executa em outras máquinas por SSH
 Modos: --mode vm (padrão), --mode container (Linux, sem Docker interno)
 ou --mode native (macOS ARM64 ou Linux com systemd, somente código confiável,
 conta dedicada).
@@ -95,14 +102,15 @@ main() {
   root=$HOME/.config/runnerbay
   action=register; platform=''; filter=''; systems=linux
   requested=''; mode=vm
-  all=0; shared=0; patch=0; count=0; targets=()
+  all=0; shared=0; patch=0; count=0; targets=(); remote_hosts=''
+  if [ "${1:-}" = --host ]; then shift; remote_prepare "$@"; shift; fi
   case "${1:-}" in
     --version)
       [ "$#" -eq 1 ] || fail 'Use runnerbay --version sem outros argumentos.'
       printf 'RunnerBay %s\n' "$RUNNERBAY_VERSION"
       return ;;
     skill) shift; skill "$@"; return ;;
-    auto) shift; auto "$@"; return ;;
+    auto) shift; action=auto; auto "$@"; return ;;
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
   esac
   case "${1:-}" in -h|--help) usage; return;; esac
@@ -124,6 +132,7 @@ main() {
       --os)
         case "$action" in register|install|doctor) shift; systems=${1:-} ;; *) fail 'Use o sistema como argumento posicional.';; esac ;;
       -h|--help) usage; return ;;
+      --host) fail 'Use --host antes do comando: runnerbay --host MÁQUINA COMANDO.' ;;
       -*) fail "Opção inválida: $1" ;;
       *) targets[count]=$1; count=$((count+1)) ;;
     esac
@@ -131,6 +140,7 @@ main() {
   done
   mode=${requested:-vm}
   case "$mode" in vm|container|native) ;; *) fail 'Modo inválido.';; esac
+  if [ -n "$remote_hosts" ]; then remote_all; return; fi
   case "$action" in
     status|start|stop|restart|logs)
       [ $((all+shared+patch)) = 0 ] && [ "$count" -le 1 ] || fail 'Informe um único filtro.'
@@ -159,11 +169,7 @@ main() {
     [ "$shared" = 0 ] || fail 'Compartilhamento exige --mode vm.'
   fi
   [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
-  if [ "$patch" = 1 ]; then
-    [ $((all+count)) = 0 ] || fail 'Use --ajustar no clone sem listar projetos.'
-    need_apt git python3
-    python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))'
-  fi
+  if [ "$patch" = 1 ]; then check_adjust; fi
   if [ "$action:$mode" = install:native ]; then
     [ "$count" = 1 ] && [ "$systems" = "$host" ] || fail "Use install dono/repo --os $host --mode native."
   elif [ "$action" = install ]; then

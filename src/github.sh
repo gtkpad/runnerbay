@@ -37,15 +37,20 @@ select_targets() {
     targets[0]=$origin; count=1
   fi
 }
-metadata() {
+# A URL pode conter uma credencial, por isso só dono/nome segue adiante.
+normalize_repo() {
   repo=${1%/}
   case "$repo" in
-    https://github.com/*) repo=${repo#https://github.com/}; repo=${repo%.git} ;;
+    https://github.com/*|https://*@github.com/*) repo=${repo#https://*github.com/}; repo=${repo%.git} ;;
     git@github.com:*) repo=${repo#git@github.com:}; repo=${repo%.git} ;;
     ssh://git@github.com/*) repo=${repo#ssh://git@github.com/}; repo=${repo%.git} ;;
   esac
   [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] && [ "${repo#*/}" != '..' ] && [ "${repo#*/}" != '.' ] ||
     fail 'Use dono/repositório ou uma URL do github.com.'
+}
+
+metadata() {
+  normalize_repo "$1"
   meta=$(gh api "repos/$repo" --jq '[.full_name,.owner.id,.id,.private,.archived,.disabled] | @tsv') ||
     fail "Sem acesso a $repo. Verifique a conta do gh e a permissão repo."
   IFS=$'\t' read -r repo owner_id repo_id private archived disabled <<<"$meta"

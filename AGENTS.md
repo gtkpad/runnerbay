@@ -2,9 +2,9 @@
 
 ## Estrutura
 
-O RunnerBay gerencia runners privados do GitHub Actions em hosts macOS e Linux. Comece por `src/cli.sh` para argumentos, despacho e detecção do host. Mantenha a resolução de sistema e modo em `src/inventory.sh`, o ciclo de vida em `src/runners.sh` e a autenticação e reconciliação remota em `src/github.sh`.
+O RunnerBay gerencia runners privados do GitHub Actions em hosts macOS e Linux. Comece por `src/cli.sh` para argumentos, despacho e detecção do host. Mantenha a resolução de sistema e modo em `src/inventory.sh`, o ciclo de vida em `src/runners.sh` e a autenticação e reconciliação remota em `src/github.sh`. O `--host`, que executa a CLI em outras máquinas por SSH, fica em `src/remote.sh`.
 
-Em `src/providers/`, o modo padrão `vm` usa OrbStack, Tart ou UTM no Mac e Incus no Linux. `linux.sh` prepara o Ubuntu nos dois hosts e usa `orbstack.sh` ou `incus.sh` como transporte. O modo `container` usa `docker.sh`. O modo `native` usa `native.sh` no Mac e `systemd.sh` no Linux. Altere `src/workflows.py` para ajustar YAML. Consulte [arquitetura](docs/architecture.md) e os guias de cada plataforma.
+Em `src/providers/`, o modo padrão `vm` usa OrbStack, Tart ou UTM no Mac e Incus no Linux. `linux.sh` prepara o Ubuntu nos dois hosts e usa `orbstack.sh` ou `incus.sh` como transporte. O modo `container` usa `docker.sh`. O modo `native` usa `native.sh` no Mac e `systemd.sh` no Linux. Altere `src/workflows.py` para ajustar YAML. Consulte [arquitetura](docs/architecture.md), os guias de cada plataforma e o de [outras máquinas](docs/remote.md).
 
 ## Desenvolvimento
 
@@ -20,10 +20,11 @@ Mantenha compatibilidade com Bash 3.2 e Python 3.8+ e com as ferramentas do macO
 
 ## Testes
 
-Após o build, execute as quatro suítes com um usuário comum. O CI repete no macOS e no Debian 13.
+Após o build, execute as suítes com um usuário comum. O CI repete no macOS e no Debian 13. A smoke já chama a de workflows e a remote.
 
 - `bash tests/smoke.sh` cobre reprodução do build, instalação, CLI, identidade por host, Incus simulado, proteção das skills e compatibilidade do inventário. Teste a descoberta pelos agentes com HOME e repositório temporários, sem enviar prompts a modelos.
 - `bash tests/workflows.sh` verifica edições e preservação de YAML em Git temporário.
+- `bash tests/remote.sh` simula o SSH do `--host`: envio e troca da CLI, recusas, várias máquinas, Ctrl-C e `--ajustar`.
 - `bash tests/modes.sh` simula Docker nos dois hosts, coexistência, rejeição de configurações inseguras e, por `tests/auto.sh`, a partida sob demanda.
 - `bash tests/native.sh` testa controles simulados, plist, unidade do systemd, regras de sudo e limpeza do workspace.
 

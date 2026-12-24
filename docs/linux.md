@@ -1,6 +1,6 @@
 # Host Linux
 
-A CLI roda em Debian 13, x64 ou ARM64, com os modos `container`, `vm` e `native`. Consulte a [evidência por modo](#validação) antes de adotar.
+A CLI roda em Debian 13, x64 ou ARM64, com os modos `container`, `vm` e `native`. Consulte a [evidência por modo](#validação) antes de adotar. Para controlar este host a partir de outra máquina, siga o guia de [outras máquinas](remote.md).
 
 O host Linux só oferece runners Linux. Runner macOS exige um Mac como host, por [licença da Apple](https://www.apple.com/legal/sla/). Runner Windows ainda não é suportado em host Linux.
 
@@ -18,15 +18,19 @@ O usuário do runner não tem `sudo` em nenhum modo. Na VM, o job obtém root po
 
 ## Etiquetas e nomes
 
-`ID` é o número do repositório e `DONO` é o número do proprietário. Troque `x64` por `arm64` em host ARM64.
+`ID` é o número do repositório, `DONO` é o número do proprietário e `MAQUINA` é o [nome da máquina](remote.md#nome-da-máquina). Troque `x64` por `arm64` em host ARM64.
 
-| Modo | `runs-on` | Nome no GitHub | Recurso no host |
+| Modo | Etiqueta geral | Nome no GitHub | Recurso no host |
 | --- | --- | --- | --- |
-| `container` | `runnerbay-linux-container-x64` | `runnerbay-linux-container-x64-ID` | Container de mesmo nome |
-| `vm` | `runnerbay-linux-x64` | `runnerbay-linux-x64-ID` | VM de mesmo nome ou `runnerbay-linux-user-DONO`, se compartilhada |
-| `native` | `runnerbay-linux-native-x64` | `runnerbay-linux-native-x64-ID` | Conta `rbID` e serviço `runnerbay-ID.service` |
+| `container` | `runnerbay-linux-container-x64` | `runnerbay-linux-container-x64-ID-MAQUINA` | Container `runnerbay-linux-container-x64-ID` |
+| `vm` | `runnerbay-linux-x64` | `runnerbay-linux-x64-ID-MAQUINA` | VM `runnerbay-linux-x64-ID` ou `runnerbay-linux-user-DONO`, se compartilhada |
+| `native` | `runnerbay-linux-native-x64` | `runnerbay-linux-native-x64-ID-MAQUINA` | Conta `rbID` e serviço `runnerbay-ID.service` |
 
-Somente os runners em `vm` recebem também as etiquetas padrão do GitHub, como `self-hosted`.
+Use a etiqueta geral em `runs-on`. Cada runner novo recebe também a etiqueta geral seguida de `-MAQUINA`, que serve para [fixar um job em uma máquina](remote.md#divida-a-fila-entre-duas-máquinas). Somente os runners em `vm` recebem as etiquetas padrão do GitHub, como `self-hosted`.
+
+### Registros anteriores à v0.3.0
+
+Eles continuam funcionando com o nome sem `-MAQUINA` e só com a etiqueta geral. Repetir o `register` não muda isso. Para ganhar a segunda etiqueta, o runner precisa ser removido no GitHub e registrado do zero. Em `container`, siga os passos de [descarte](#registro-removido-pelo-github), que apagam os caches. Em `vm` e `native`, seria preciso também recriar a VM ou a conta dedicada. Dividir a fila não exige isso.
 
 ## Preparação no Debian 13
 
@@ -142,9 +146,9 @@ Em todos os modos, o job alcança a internet e a rede local do host pela interfa
 
 ## Partida sob demanda
 
-Disponível só em host Linux e no modo `container`. Um serviço systemd do seu usuário liga o container quando há job na fila com a etiqueta dele. A consulta ocorre a cada 15 segundos.
+Disponível só em host Linux e no modo `container`. Um serviço systemd do seu usuário liga o container quando há job na fila com alguma das etiquetas dele. A consulta ocorre a cada 15 segundos.
 
-O serviço exige a CLI em `~/.local/bin/runnerbay` e o login salvo por `gh auth login`. Ele não usa `GH_TOKEN` nem `GITHUB_TOKEN` da sua sessão. Depois de atualizar a CLI, repita `runnerbay auto on`, pois o serviço em execução continua na versão anterior.
+O serviço exige a CLI em `~/.local/bin/runnerbay` e o login salvo por `gh auth login`. Ele não usa `GH_TOKEN` nem `GITHUB_TOKEN` da sua sessão. Depois de atualizar a CLI neste host, repita `runnerbay auto on`, pois o serviço em execução continua na versão anterior. A atualização feita por [`--host`](remote.md#atualização-automática-da-cli) já reinicia o serviço.
 
 | Comando | Efeito |
 | --- | --- |
@@ -207,7 +211,7 @@ Os dois runners podem coexistir. Mantenha o antigo até o novo concluir um job.
 4. Rode um job e confira no GitHub o nome do runner que o executou.
 5. Só então desligue o runner antigo no Mac, por exemplo com `runnerbay stop linux dono/projeto --mode vm`. Em máquina compartilhada, a parada afeta os outros projetos. Depois, [remova o registro antigo](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners) no GitHub.
 
-**Em host ARM64, o modo `container` usa a mesma etiqueta do Mac**, `runnerbay-linux-container-arm64`. O workflow não muda, mas qualquer um dos dois runners pode receber o job. Pare o do Mac durante o teste.
+**Em host ARM64, o modo `container` usa a mesma etiqueta do Mac**, `runnerbay-linux-container-arm64`. O workflow não muda, mas qualquer um dos dois runners pode receber o job. Para testar só o host Linux, use a etiqueta com o [nome da máquina](remote.md#nome-da-máquina) ou pare o runner do Mac.
 
 Se o runner novo falhar, volte temporariamente ao GitHub com `gh variable set USE_GITHUB_RUNNER --body true`. A variável só afeta jobs com a expressão acima.
 

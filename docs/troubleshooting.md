@@ -1,7 +1,7 @@
 # Diagnóstico
 
 1. Execute `runnerbay doctor`. Confira arquitetura, capacidade, ferramentas e conta. No Mac, `install --os SISTEMA` pode instalar dependências via Homebrew e pedir autorização no navegador. No [host Linux](#host-linux), a CLI indica o comando `apt` e não instala as ferramentas.
-2. Execute `runnerbay status`. Máquina, serviço, conexão no GitHub e job são sinais independentes. Com a máquina parada o serviço fica desconhecido. `job=true` bloqueia parada e reinício. Se houver erro de acesso, confira `gh auth status` e a administração do repositório.
+2. Execute `runnerbay status`. Máquina, serviço, conexão no GitHub e job são sinais independentes. Com a máquina parada o serviço fica desconhecido. `job=true` bloqueia parada e reinício. Uma falha em um projeto não esconde os outros, mas a saída é 1. Se houver erro de acesso, confira `gh auth status` e a administração do repositório.
 3. Use `runnerbay logs linux dono/projeto`, substituindo o sistema quando necessário. Logs de jobs podem conter dados privados. Revise antes de compartilhar.
 4. Se o inventário estiver vazio, confira primeiro se o recurso já existe. No Ubuntu tradicional, repita o registro original com o mesmo modo. Para container ou serviço nativo existente sem inventário, preserve a configuração e investigue a divergência antes de tentar registrar novamente. Em conflito, compare o ID no GitHub, a VM e a entrada JSON. Não apague o inventário para forçar substituição. Para unidade desconhecida numa máquina compartilhada, registre novamente cada projeto legítimo antes de parar.
 5. Para falha do Docker, confira a rede, o Docker Hub e, no Mac, a versão do OrbStack. Para Tart ou UTM, confirme espaço livre, versão, agente e ausência de outra VM RunnerBay não Linux ativa. Consulte os guias específicos.
@@ -20,6 +20,10 @@ Consulte também a [preparação no Debian 13](linux.md#preparação-no-debian-1
 - **Runner offline após reiniciar o host** — No modo `container`, confira o linger com `loginctl show-user "$USER" --property=Linger`. Consulte a [recuperação por modo](linux.md#recuperação-após-reiniciar-o-host).
 - **Serviço nativo com falha** — Confira `systemctl status runnerbay-ID.service` e `runnerbay logs linux dono/projeto --mode native`.
 - **Outra operação em execução** — Aguarde a outra CLI terminar. Não apague `~/.config/runnerbay/lock`.
+
+## Outras máquinas
+
+Para falhas com `--host`, como conexão recusada, CLI de versão diferente ou runner que já existe em outra máquina, consulte o [diagnóstico do guia de outras máquinas](remote.md#diagnóstico). Para repetir daqui um comando deste guia, acrescente `--host NOME` logo depois de `runnerbay`.
 
 ## Skill para agentes
 
@@ -66,7 +70,7 @@ Em 15/12/2026, no macOS ARM64, a verificação usou uma pasta pessoal temporári
 
 - **Checkout falha com `EACCES` no modo `vm`** — Um job com `container:` ou Docker pode deixar arquivos do root no workspace. Até a v0.1.0, eles travavam os jobs seguintes. Atualize a CLI e execute `runnerbay register dono/projeto --mode vm` e, sem job em andamento, `runnerbay restart linux dono/projeto --mode vm`. A partir daí, a VM devolve o dono e a permissão dos arquivos antes de cada job.
 - **Conta ou serviço divergente** — Confira `id rbID`, `launchctl print system/org.runnerbay.ID` e os caminhos do [guia nativo do Mac](macos.md#macos-nativo) ou, no Linux, `systemctl cat runnerbay-ID.service` e os caminhos do [guia do host Linux](linux.md#execução-direta-no-host). Substitua ID pelo número do repositório. Não execute a CLI com sudo. Se a instalação foi interrompida, preserve os arquivos para revisão administrativa.
-- **Job em fila** — Confira a etiqueta exata em Settings → Actions → Runners. Os novos modos não recebem etiquetas automáticas. Com o serviço parado ou offline, use o modo correto em `start`. Para jobs ajustados, `USE_GITHUB_RUNNER=true` permite retornar ao GitHub em novas execuções.
+- **Job em fila** — Confira a etiqueta exata em Settings → Actions → Runners. Uma etiqueta com o nome da máquina só é atendida por ela. Os novos modos não recebem etiquetas automáticas. Com o serviço parado ou offline, use o modo correto em `start`. Para jobs ajustados, `USE_GITHUB_RUNNER=true` permite retornar ao GitHub em novas execuções.
 - **Diagnóstico dos modos novos** — `doctor --os linux --mode container` valida o Docker local e a capacidade. `doctor --os macos --mode native` e, no host Linux, `doctor --os linux --mode native` verificam ferramentas e capacidade. O código de saída zero indica sucesso dessas verificações. A conta dedicada é conferida durante a instalação e operação.
 
 ## Validação antes de adotar
@@ -76,12 +80,11 @@ Na raiz do checkout, execute os comandos abaixo.
 ```bash
 bash build.sh
 bash tests/smoke.sh
-bash tests/workflows.sh
 bash tests/modes.sh
 bash tests/native.sh
 ```
 
-A suíte smoke também chama a de workflows. É possível executar esta última separadamente para diagnosticar problemas no YAML. As suítes usam ambientes temporários e simulações. A suíte nativa valida também o plist, a sintaxe das regras do sudo e a limpeza do checkout.
+A suíte smoke também chama `tests/workflows.sh`, do ajuste de YAML, e `tests/remote.sh`, do `--host`. Execute-as separadamente para diagnosticar uma falha. As suítes usam ambientes temporários e simulações. A suíte nativa valida também o plist, a sintaxe das regras do sudo e a limpeza do checkout.
 
 Em um projeto privado de teste, registre os modos escolhidos e dispare um job manual por etiqueta. Confira o usuário, a arquitetura e a ausência de acesso a um arquivo de teste privado do operador. No container confirme a ausência de `/var/run/docker.sock`. Teste a recusa de parada com job ocupado, o mesmo ID após novo registro, parada manual, reinício do host e convivência com as VMs. Suspenda novos disparos antes de qualquer parada planejada.
 

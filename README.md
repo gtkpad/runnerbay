@@ -10,15 +10,15 @@
   <img src="brand/badges/github-actions.svg" alt="GitHub Actions: repositórios privados">
 </p>
 
-Gerencie runners privados do GitHub Actions pelo terminal do Mac ou de um [host Linux](docs/linux.md). No Mac, use máquinas Ubuntu do OrbStack, containers Linux, o próprio macOS ou VMs macOS e Windows. No Linux, use containers, VMs do Incus ou o próprio Debian.
+Gerencie runners privados do GitHub Actions pelo terminal do Mac ou de um [host Linux](docs/linux.md). No Mac, use máquinas Ubuntu do OrbStack, containers Linux, o próprio macOS ou VMs macOS e Windows. No Linux, use containers, VMs do Incus ou o próprio Debian. Com `--host`, os mesmos comandos controlam [outras máquinas por SSH](docs/remote.md), e duas máquinas Linux podem dividir a fila de um projeto.
 
 Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usar uma máquina por projeto ou compartilhar uma entre projetos de confiança do mesmo proprietário.
 
-**Estado da validação** — Ubuntu ARM64 tradicional e [Linux em container](docs/container.md#validação-em-apple-silicon) executaram jobs reais. O Ubuntu e o container voltaram a receber jobs após reiniciar o OrbStack. Novos containers usam uma [imagem ajustada localmente](docs/container.md#imagem-local-e-migração). O [macOS nativo](docs/macos.md#macos-nativo) executou jobs reais em conta dedicada e confirmou o acesso ao Xcode pela linha de comando. Os três ambientes executaram [builds simultâneos de validação](docs/architecture.md#builds-e-recuperação) de Python, TypeScript e .NET. O Mac também compilou SwiftUI para macOS e para o SDK do simulador iOS, com assinatura ad hoc. Tart e [Windows com UTM](docs/windows.md) são experimentais. O [host Linux](docs/linux.md#validação) executou jobs reais nos três modos em Debian 13 x64. Um host ARM64 ainda não foi testado. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
+**Estado da validação** — Ubuntu ARM64 tradicional e [Linux em container](docs/container.md#validação-em-apple-silicon) executaram jobs reais. O Ubuntu e o container voltaram a receber jobs após reiniciar o OrbStack. Novos containers usam uma [imagem ajustada localmente](docs/container.md#imagem-local-e-migração). O [macOS nativo](docs/macos.md#macos-nativo) executou jobs reais em conta dedicada e confirmou o acesso ao Xcode pela linha de comando. Os três ambientes executaram [builds simultâneos de validação](docs/architecture.md#builds-e-recuperação) de Python, TypeScript e .NET. O Mac também compilou SwiftUI para macOS e para o SDK do simulador iOS, com assinatura ad hoc. Tart e [Windows com UTM](docs/windows.md) são experimentais. O [host Linux](docs/linux.md#validação) executou jobs reais nos três modos em Debian 13 x64. Um host ARM64 ainda não foi testado, e o `--host` tem [validação parcial](docs/remote.md#validação). Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
 
 ## Instalação
 
-Use um Mac Intel ou Apple Silicon, ou Debian 13 x64 ou ARM64, com Bash e curl. Escolha uma tag na [página de releases](https://github.com/gtkpad/runnerbay/releases/latest). Antes de executar código remoto, confira o repositório de origem. O suporte a host Linux começa na `v0.2.0`.
+Use um Mac Intel ou Apple Silicon, ou Debian 13 x64 ou ARM64, com Bash e curl. Escolha uma tag na [página de releases](https://github.com/gtkpad/runnerbay/releases/latest). Antes de executar código remoto, confira o repositório de origem. O suporte a host Linux começa na `v0.2.0` e o `--host`, na `v0.3.0`.
 
 ```bash
 TAG=v0.2.0
@@ -87,6 +87,8 @@ No host Linux, comece pelo container. O [guia do host Linux](docs/linux.md) traz
 | Linux com Docker, Compose ou serviços, em VM do Incus | `--os linux --mode vm` | `runnerbay-linux-x64` |
 | Direto no Debian | `--os linux --mode native` | `runnerbay-linux-native-x64` |
 
+Nesse host, os registros novos recebem também uma etiqueta que termina com o nome da máquina. Use-a para [fixar um job em uma delas](docs/remote.md#divida-a-fila-entre-duas-máquinas).
+
 O registro usa `vm` por padrão. Em um Mac Apple Silicon, escolha uma das sequências abaixo. Substitua `dono/projeto` por um repositório privado ativo. A CLI rejeita repositórios públicos, inclusive o próprio RunnerBay.
 
 ```bash
@@ -124,6 +126,8 @@ runnerbay logs linux dono/projeto
 `install` prepara ferramentas e autenticação. `register` provisiona e registra. A lista de sistemas é processada em ordem, com resultado parcial e saída de erro se algum destino falhar. Apenas uma VM RunnerBay Windows ou macOS pode ficar ativa. Pare a primeira antes de registrar a segunda. Linux pode continuar ativo. Sem filtro, os comandos operacionais abrangem as máquinas inventariadas do sistema escolhido. Um filtro de projeto ainda afeta a máquina compartilhada inteira.
 
 Em host Linux com o modo `container`, `runnerbay auto on` ativa a [partida sob demanda](docs/linux.md#partida-sob-demanda).
+
+Para executar um comando em outra máquina, use `runnerbay --host NOME COMANDO`. O guia de [outras máquinas](docs/remote.md) mostra o preparo do zero, o login e os riscos.
 
 `status` e `logs` não instalam dependências nem ligam VMs. Para incluir uma instalação Linux anterior no inventário, repita o comando de registro no modo original. Nenhuma migração automática acontece.
 

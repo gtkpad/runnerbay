@@ -1089,15 +1089,17 @@ remote_run() {
     remote_call "$1" || result=$?
     [ "$result" != 90 ] || fail 'A CLI da outra máquina mudou durante a operação. Repita o comando.'
   fi
-  return "$result"
+  [ "$result" != 0 ] || fail 'A outra máquina não confirmou a execução do comando. Confira o shell de login dela e a opção ForkAfterAuthentication no ~/.ssh/config.'
+  [ "$result" = 91 ] || return "$result"
 }
 
-# Sai com 90 se a CLI da outra máquina faltar ou for diferente da local.
+# Sai com 90 se a CLI da outra máquina faltar ou for diferente da local, e com 91 se o comando deu certo.
+# O ssh também informa 0 quando o shell de login termina antes de executar o comando.
 remote_call() {
   # Este texto vai entre aspas simples: sem aspa simples, barra invertida, exclamação ou quebra de linha, que o csh não aceita.
   local run='trap "exit 130" INT; cli=$HOME/.local/bin/runnerbay; '
   run+='sum=$({ sha256sum < "$cli" || shasum -a 256 < "$cli"; } 2>/dev/null); '
-  run+='[ "${sum%% *}" = "$1" ] || exit 90; shift; /bin/bash "$cli" "$@"'
+  run+='[ "${sum%% *}" = "$1" ] || exit 90; shift; /bin/bash "$cli" "$@" && exit 91'
   "${remote_ssh[@]}" "$remote_tty" -- "$1" "exec /bin/bash --norc -c '$run' _ $remote_digest$remote_args"
 }
 

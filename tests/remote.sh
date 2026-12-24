@@ -168,6 +168,13 @@ reject "$cli" --host teimosa status
 connections 3
 grep -q 'mudou durante a operação' "$tmp/out"
 
+# O shell que termina antes do comando sai com 0, mas nada foi executado.
+machine muda "$cli"
+echo 'exit 0' > "$tmp/hosts/muda/.bashrc"
+reject "$cli" --host muda status
+grep -q 'não confirmou a execução' "$tmp/out"
+grep -qx 'Falha em muda.' "$tmp/out"
+
 # Uma falha não impede as máquinas seguintes, mas aparece no código de saída.
 : > "$tmp/ssh"
 reject "$cli" --host dev,fora,alheia,nova status

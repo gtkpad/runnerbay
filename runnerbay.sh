@@ -354,7 +354,7 @@ authenticate() {
     [ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || fail 'O token definido no ambiente não autenticou no GitHub. Confira GH_TOKEN ou GITHUB_TOKEN.'
     log 'Autorize o GitHub CLI no navegador'
     # O navegador aberto pelo gh herdaria o descritor do flock e manteria o bloqueio.
-    gh auth login --hostname github.com --web --git-protocol https --skip-ssh-key 9>&-
+    gh auth login --hostname github.com --web --git-protocol https 9>&-
   fi
   account=$(gh api user --jq '.login')
   log "Conta ativa no GitHub: $account"

@@ -21,7 +21,15 @@ case "$2" in
  user)
    if [ -n "${GH_ERROR:-}" ] && [ ! -e "$MOCK/login" ]; then echo "$GH_ERROR" >&2; exit "${GH_CODE:-1}"; fi
    echo a;;
- login) touch "$MOCK/login";;
+ login)
+   # Só as opções do gh 2.46.0, o pacote do Debian 13.
+   for arg in "${@:3}"; do
+     case "$arg" in
+       --hostname|--scopes|--with-token|--web|--git-protocol|--secure-storage|--insecure-storage) ;;
+       -*) echo "unknown flag: $arg" >&2; exit 1 ;;
+     esac
+   done
+   touch "$MOCK/login";;
  repos/a/public) printf 'a/public\t1\t23\tfalse\tfalse\tfalse\n';;
  repos/a/b) printf 'a/b\t%s\t%s\t%s\t%s\tfalse\n' "${PROJECT_OWNER:-1}" "${PROJECT_ID:-22}" "${PRIVATE:-true}" "${ARCHIVED:-false}" ;;
  repos/a/b/actions/runners\?*)

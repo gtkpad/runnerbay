@@ -32,6 +32,15 @@ need_apt() {
   done
   [ -z "$missing" ] || fail "Ferramenta ausente. Execute: sudo apt install$missing"
 }
+# Os serviços do usuário, como o Docker rootless, param segundos após a última sessão.
+check_linger() {
+  local account advice
+  account=$(id -un)
+  [ "$(loginctl show-user "$account" --property=Linger 2>/dev/null)" = Linger=no ] || return 0
+  advice="Sem linger, o runner para quando a sessão termina e não volta após reiniciar o host. Execute: sudo loginctl enable-linger $account"
+  [ -z "${SSH_CONNECTION:-}" ] || fail "$advice"
+  echo "Aviso: $advice" >&2
+}
 need_brew() {
   command -v brew >/dev/null 2>&1 || fail 'Para instalar ferramentas ausentes, instale o Homebrew em https://brew.sh ou instale gh e OrbStack diretamente.'
 }

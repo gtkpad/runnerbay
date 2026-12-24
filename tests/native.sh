@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp MOCK=$tmp PATH="$PWD/tests/mocks:$PATH"
 export HOST_OS=Darwin HOST_ARCH=arm64
 system=$(/usr/bin/uname -s)
-unset GH_TOKEN GITHUB_TOKEN
+unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION
 source src/cli.sh
 source src/inventory.sh
 source src/github.sh
@@ -257,7 +257,7 @@ grep -q 'Falha ao carregar' "$tmp/failed"
   (main register a/b --os linux --mode native)
   [ -e "$tmp/enabled" ]
   mv "$tmp/.config/runnerbay/linux-native-22.json" "$tmp/entry"
-  refuse 'Remova-o em Settings' main register a/b --os linux --mode native
+  refuse 'outra máquina, não o remova. .*Settings → Actions → Runners' main register a/b --os linux --mode native
   mv "$tmp/entry" "$tmp/.config/runnerbay/linux-native-22.json"
   (main status linux --mode native) | grep 'máquina=running serviço=active'
   (main logs linux --mode native)

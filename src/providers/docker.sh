@@ -49,11 +49,8 @@ docker_check_linux() {
 docker_install() {
   if [ "$host" = macos ]; then start_orb; fi
   docker_check
+  if [ "$host" = linux ] && [ "$docker_socket" != /var/run/docker.sock ]; then check_linger; fi
   engine image inspect "$docker_image" >/dev/null 2>&1 || engine pull "$docker_image"
-  if [ "$host" = linux ] && [ "$docker_socket" != /var/run/docker.sock ] &&
-    [ "$(loginctl show-user "$(id -un)" --property=Linger 2>/dev/null)" = Linger=no ]; then
-    echo "Aviso: sem linger, o runner não volta após reiniciar o host. Execute: sudo loginctl enable-linger $(id -un)" >&2
-  fi
 }
 
 # Constrói sem contexto local. O Node interno executa actions, o npm do job vem de setup-node.
@@ -106,7 +103,17 @@ docker_verify() {
         and .NanoCpus==$cpus*1000000000 and .Memory==$memory*1073741824 and .PidsLimit==512
         and .RestartPolicy.Name=="unless-stopped"))
     | if .State.Status=="running" then "running" elif .State.Status=="exited" or .State.Status=="created"
-      then "stopped" else error("estado inesperado") end') || fail 'Container em estado ou configuração insegura.'
+      then "stopped" else error("estado inesperado") end') || docker_refuse
+}
+
+docker_refuse() {
+  local state hint=''
+  state=$(engine container inspect --format '{{.State.Status}}' "$instance" 2>/dev/null) || state=desconhecido
+  if [ "$state" = restarting ]; then
+    hint=" O runner encerra logo após iniciar. Confira a causa e, se o registro não existe mais, siga a seção \"Registro removido pelo GitHub\" de docs/linux.md:
+  docker --host unix://$docker_socket logs --tail 40 $machine"
+  fi
+  fail "Container em estado ou configuração insegura. Estado: $state.$hint"
 }
 
 docker_prepare() {

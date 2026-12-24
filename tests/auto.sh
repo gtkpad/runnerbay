@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp MOCK=$tmp PATH="$tmp/bin:$PWD/tests/mocks:$PATH" TMPDIR=$tmp/temp
 export HOST_OS=Linux HOST_ARCH=x86_64 XDG_RUNTIME_DIR=$tmp/run SOCKET=$tmp/run/docker.sock
 export LABEL=runnerbay-linux-container-x64 NAME=runnerbay-linux-container-x64-22
-unset GH_TOKEN GITHUB_TOKEN
+unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "Sucesso inesperado: $*"; exit 1; fi; }
 trap 'echo "Falha: $BASH_COMMAND (linhas $LINENO ${BASH_LINENO[*]})"; cat "$tmp/out"' ERR
 mkdir -p "$tmp/bin" "$tmp/run" "$tmp/temp" "$tmp/.local/bin"
@@ -73,12 +73,16 @@ reject "$cli" auto on
 rm "$unit"
 "$cli" auto off | grep -q 'já está desativada'
 [ ! -e "$tmp/calls" ] || { cat "$tmp/calls"; exit 1; }
+SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' LINGER=no reject "$cli" auto on
+grep -q '^Erro: Sem linger, o runner para quando a sessão termina .*sudo loginctl enable-linger' "$tmp/out"
+[ ! -e "$unit" ]
+if grep -Eq 'daemon-reload|enable|restart' "$tmp/calls"; then exit 1; fi
 LINGER=no "$cli" auto on > "$tmp/out" 2>&1
-grep -q 'sudo loginctl enable-linger' "$tmp/out"
+grep -q '^Aviso: Sem linger, o runner para quando a sessão termina .*sudo loginctl enable-linger' "$tmp/out"
 grep -qx 'ExecStart=%h/.local/bin/runnerbay auto run' "$unit"
 # Sem limite de tentativas, o serviço volta sozinho depois de uma falha longa, como disco cheio.
 grep -qx 'StartLimitIntervalSec=0' "$unit"
-"$cli" auto on > "$tmp/out" 2>&1
+SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' "$cli" auto on > "$tmp/out" 2>&1
 if grep -q linger "$tmp/out"; then exit 1; fi
 ACTIVE=activating reject "$cli" auto on
 grep -q 'não ficou ativo' "$tmp/out"
@@ -166,6 +170,12 @@ rm "$tmp/worker"
 queue '{queued:[{id:5}],"5":[{id:50,status:"queued",labels:[$label]}]}'
 loop 3 300
 power running
+[ "$(cat "$tmp/out")" = 'linux-container-22: Job na fila com o runner ligado e ocioso há 10 minutos. Se ele não começar, confira: runnerbay status' ]
+# Com um job em andamento, outro na fila é normal.
+touch "$tmp/worker"
+loop 3 300
+[ ! -s "$tmp/out" ]
+rm "$tmp/worker"
 queue '{}'
 BUSY=true loop 3 300
 power running

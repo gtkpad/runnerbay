@@ -24,6 +24,7 @@ auto_on() {
   [ -x "$HOME/.local/bin/runnerbay" ] || fail 'O serviço usa ~/.local/bin/runnerbay. Execute antes: bash install.sh'
   systemctl --user show-environment >/dev/null || fail 'O systemd do seu usuário não respondeu. Entre no host com esse usuário, sem su.'
   env -u GH_TOKEN -u GITHUB_TOKEN gh api user --silent || fail 'O serviço usa o login salvo do GitHub CLI. Execute: gh auth login'
+  check_linger
   mkdir -p "${auto_file%/*}"
   cat > "$auto_file" <<UNIT
 $auto_mark
@@ -48,9 +49,6 @@ UNIT
   sleep 3
   systemctl --user is-active --quiet "$auto_unit" || fail 'O serviço não ficou ativo. Confira: runnerbay auto status'
   echo 'Partida sob demanda ativa. Os containers param após 10 minutos ociosos.'
-  if [ "$(loginctl show-user "$(id -un)" --property=Linger 2>/dev/null)" = Linger=no ]; then
-    echo "Aviso: sem linger, o serviço não volta após reiniciar o host. Execute: sudo loginctl enable-linger $(id -un)" >&2
-  fi
 }
 
 auto_off() {
@@ -112,7 +110,11 @@ auto_check() {
       if [[ "$processes" = *Runner.Worker* ]]; then rm -f "$idle"; return; fi
       [ -f "$idle" ] || echo "$now" > "$idle"
       [ "$((now-$(<"$idle")))" -ge 600 ] || return 0
-      if auto_queued; then rm -f "$idle"; return; fi
+      if auto_queued; then
+        rm -f "$idle"
+        echo 'Job na fila com o runner ligado e ocioso há 10 minutos. Se ele não começar, confira: runnerbay status'
+        return
+      fi
       rm -f "$idle"
       echo 'Ocioso há 10 minutos, parando.'
       timeout 300 bash "$0" stop linux "$repo" --mode container ;;

@@ -204,7 +204,7 @@ systemd_identity() {
 
 systemd_register() {
   if [ -z "$saved" ]; then
-    [ -z "$remote" ] || fail "O runner $runner_name existe no GitHub, mas não no inventário. Remova-o em Settings → Actions → Runners e registre de novo."
+    [ -z "$remote" ] || runner_elsewhere
     [ "$power" = stopped ] || fail 'Instalação nativa conflitante.'
     release_for linux "$host_arch" tar.gz
     { printf '%s\n' "$repo" "$version" "${sha#sha256:}"; token; } | systemd_control configure

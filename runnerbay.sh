@@ -32,6 +32,15 @@ need_apt() {
   done
   [ -z "$missing" ] || fail "Ferramenta ausente. Execute: sudo apt install$missing"
 }
+# Os serviços do usuário, como o Docker rootless, param segundos após a última sessão.
+check_linger() {
+  local account advice
+  account=$(id -un)
+  [ "$(loginctl show-user "$account" --property=Linger 2>/dev/null)" = Linger=no ] || return 0
+  advice="Sem linger, o runner para quando a sessão termina e não volta após reiniciar o host. Execute: sudo loginctl enable-linger $account"
+  [ -z "${SSH_CONNECTION:-}" ] || fail "$advice"
+  echo "Aviso: $advice" >&2
+}
 need_brew() {
   command -v brew >/dev/null 2>&1 || fail 'Para instalar ferramentas ausentes, instale o Homebrew em https://brew.sh ou instale gh e OrbStack diretamente.'
 }
@@ -598,7 +607,7 @@ setup_repo() {
   power_state
   if [ "$power" = absent ]; then
     [ -z "$saved" ] || fail "Registro órfão: $repo"
-    [ -z "$remote" ] || fail "Registro órfão: $repo. O runner $runner_name existe no GitHub, mas não neste host. Remova-o em Settings → Actions → Runners e registre de novo."
+    [ -z "$remote" ] || runner_elsewhere
   fi
   if [ "$provider" = linux ]; then
     local alternate names
@@ -802,6 +811,7 @@ auto_on() {
   [ -x "$HOME/.local/bin/runnerbay" ] || fail 'O serviço usa ~/.local/bin/runnerbay. Execute antes: bash install.sh'
   systemctl --user show-environment >/dev/null || fail 'O systemd do seu usuário não respondeu. Entre no host com esse usuário, sem su.'
   env -u GH_TOKEN -u GITHUB_TOKEN gh api user --silent || fail 'O serviço usa o login salvo do GitHub CLI. Execute: gh auth login'
+  check_linger
   mkdir -p "${auto_file%/*}"
   cat > "$auto_file" <<UNIT
 $auto_mark
@@ -826,9 +836,6 @@ UNIT
   sleep 3
   systemctl --user is-active --quiet "$auto_unit" || fail 'O serviço não ficou ativo. Confira: runnerbay auto status'
   echo 'Partida sob demanda ativa. Os containers param após 10 minutos ociosos.'
-  if [ "$(loginctl show-user "$(id -un)" --property=Linger 2>/dev/null)" = Linger=no ]; then
-    echo "Aviso: sem linger, o serviço não volta após reiniciar o host. Execute: sudo loginctl enable-linger $(id -un)" >&2
-  fi
 }
 
 auto_off() {
@@ -890,7 +897,11 @@ auto_check() {
       if [[ "$processes" = *Runner.Worker* ]]; then rm -f "$idle"; return; fi
       [ -f "$idle" ] || echo "$now" > "$idle"
       [ "$((now-$(<"$idle")))" -ge 600 ] || return 0
-      if auto_queued; then rm -f "$idle"; return; fi
+      if auto_queued; then
+        rm -f "$idle"
+        echo 'Job na fila com o runner ligado e ocioso há 10 minutos. Se ele não começar, confira: runnerbay status'
+        return
+      fi
       rm -f "$idle"
       echo 'Ocioso há 10 minutos, parando.'
       timeout 300 bash "$0" stop linux "$repo" --mode container ;;
@@ -1614,11 +1625,8 @@ docker_check_linux() {
 docker_install() {
   if [ "$host" = macos ]; then start_orb; fi
   docker_check
+  if [ "$host" = linux ] && [ "$docker_socket" != /var/run/docker.sock ]; then check_linger; fi
   engine image inspect "$docker_image" >/dev/null 2>&1 || engine pull "$docker_image"
-  if [ "$host" = linux ] && [ "$docker_socket" != /var/run/docker.sock ] &&
-    [ "$(loginctl show-user "$(id -un)" --property=Linger 2>/dev/null)" = Linger=no ]; then
-    echo "Aviso: sem linger, o runner não volta após reiniciar o host. Execute: sudo loginctl enable-linger $(id -un)" >&2
-  fi
 }
 
 # Constrói sem contexto local. O Node interno executa actions, o npm do job vem de setup-node.
@@ -1671,7 +1679,17 @@ docker_verify() {
         and .NanoCpus==$cpus*1000000000 and .Memory==$memory*1073741824 and .PidsLimit==512
         and .RestartPolicy.Name=="unless-stopped"))
     | if .State.Status=="running" then "running" elif .State.Status=="exited" or .State.Status=="created"
-      then "stopped" else error("estado inesperado") end') || fail 'Container em estado ou configuração insegura.'
+      then "stopped" else error("estado inesperado") end') || docker_refuse
+}
+
+docker_refuse() {
+  local state hint=''
+  state=$(engine container inspect --format '{{.State.Status}}' "$instance" 2>/dev/null) || state=desconhecido
+  if [ "$state" = restarting ]; then
+    hint=" O runner encerra logo após iniciar. Confira a causa e, se o registro não existe mais, siga a seção \"Registro removido pelo GitHub\" de docs/linux.md:
+  docker --host unix://$docker_socket logs --tail 40 $machine"
+  fi
+  fail "Container em estado ou configuração insegura. Estado: $state.$hint"
 }
 
 docker_prepare() {
@@ -2151,7 +2169,7 @@ systemd_identity() {
 
 systemd_register() {
   if [ -z "$saved" ]; then
-    [ -z "$remote" ] || fail "O runner $runner_name existe no GitHub, mas não no inventário. Remova-o em Settings → Actions → Runners e registre de novo."
+    [ -z "$remote" ] || runner_elsewhere
     [ "$power" = stopped ] || fail 'Instalação nativa conflitante.'
     release_for linux "$host_arch" tar.gz
     { printf '%s\n' "$repo" "$version" "${sha#sha256:}"; token; } | systemd_control configure
@@ -2261,7 +2279,9 @@ Em host Linux, a CLI não instala Docker nem Incus. Se faltar algo, ela imprime
 os comandos com sudo. Não os execute sem autorização específica, inclusive os
 de firewall mostrados por `runnerbay doctor --os linux --mode vm`. Prefira o
 Docker rootless, pois o grupo docker equivale a root no host. O rootless
-precisa de linger para o runner voltar após o boot.
+precisa de linger. Sem ele, o runner para quando a sessão termina e não volta
+após o boot. Em sessão SSH, a CLI recusa o registro e o `auto on` até alguém
+autorizado executar o comando com sudo que ela imprime.
 
 O modo native do host Linux também exige autorização específica, pois o
 install usa sudo para criar a conta rbID e o serviço runnerbay-ID.service. Não

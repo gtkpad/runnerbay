@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export ZDOTDIR=$tmp HOME=$tmp SHELL=/bin/zsh PATH="$PWD/tests/mocks:$PATH" MOCK=$tmp
 export HOST_OS=Darwin HOST_ARCH=arm64
-unset GH_TOKEN GITHUB_TOKEN
+unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION
 echo running > "$tmp/power"
 echo stopped > "$tmp/mac"
 echo stopped > "$tmp/win"
@@ -491,7 +491,7 @@ RULES
   rm "$inventory/linux-22.json"
   # Sem inventário, uma VM dedicada impede migrar para a compartilhada em silêncio.
   reject "$cli" --compartilhar a/b
-  grep -q 'Registro órfão' "$tmp/out"
+  grep -q 'outra máquina, não o remova. .*Settings → Actions → Runners' "$tmp/out"
   touch "$HOME/removed"
   reject "$cli" --compartilhar a/b
   grep -q 'Possível instalação em outro modo' "$tmp/out"

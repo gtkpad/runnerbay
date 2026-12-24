@@ -70,7 +70,9 @@ Em host Linux, a CLI não instala Docker nem Incus. Se faltar algo, ela imprime
 os comandos com sudo. Não os execute sem autorização específica, inclusive os
 de firewall mostrados por `runnerbay doctor --os linux --mode vm`. Prefira o
 Docker rootless, pois o grupo docker equivale a root no host. O rootless
-precisa de linger para o runner voltar após o boot.
+precisa de linger. Sem ele, o runner para quando a sessão termina e não volta
+após o boot. Em sessão SSH, a CLI recusa o registro e o `auto on` até alguém
+autorizado executar o comando com sudo que ela imprime.
 
 O modo native do host Linux também exige autorização específica, pois o
 install usa sudo para criar a conta rbID e o serviço runnerbay-ID.service. Não

@@ -5,7 +5,7 @@ tmp=$(cd -P "$(mktemp -d)" && pwd)
 trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp PATH="$PWD/tests/mocks:$PATH" MOCK=$tmp
 export HOST_OS=Darwin HOST_ARCH=arm64
-unset GH_TOKEN GITHUB_TOKEN
+unset GH_TOKEN GITHUB_TOKEN SSH_CONNECTION
 cli=$PWD/runnerbay.sh
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "Sucesso inesperado: $*"; exit 1; fi; }
 export LABEL=runnerbay-linux-container-arm64 NAME=runnerbay-linux-container-22
@@ -97,7 +97,7 @@ linux_host() (
   grep -q 'sem acesso para seu usuário' "$tmp/out"
   [ ! -e "$MOCK/calls" ]
   chmod 600 "$tmp/system.sock"
-  SOCKET=$tmp/system.sock LINGER=no "$cli" install --mode container > "$tmp/out" 2>&1
+  SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' SOCKET=$tmp/system.sock LINGER=no "$cli" install --mode container > "$tmp/out" 2>&1
   if grep -q linger "$tmp/out"; then exit 1; fi
 
   # Com os dois sockets, vale o rootless.
@@ -120,9 +120,14 @@ linux_host() (
   "$cli" install --mode container > "$tmp/out" 2>&1
   if grep -q linger "$tmp/out"; then exit 1; fi
   touch "$MOCK/removed"
+  # Por SSH, o runner cairia ao fim da sessão, então a recusa vem antes de criar qualquer recurso.
+  : > "$MOCK/calls"
+  SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' LINGER=no reject "$cli" register a/b --mode container
+  grep -q '^Erro: Sem linger, o runner para quando a sessão termina .*sudo loginctl enable-linger' "$tmp/out"
+  if grep -Eq '^(image|pull|build|create) ' "$MOCK/calls"; then exit 1; fi
   LINGER=no "$cli" register a/b --mode container > "$tmp/out" 2>&1
-  grep -q 'Execute: sudo loginctl enable-linger' "$tmp/out"
-  "$cli" register a/b --mode container
+  grep -q '^Aviso: Sem linger, o runner para quando a sessão termina .*sudo loginctl enable-linger' "$tmp/out"
+  SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' "$cli" register a/b --mode container
   [ "$(grep -c '^create ' "$MOCK/calls")" = 1 ]
   grep '^create ' "$MOCK/calls" | grep -q -- "--cpus $cpus --memory 8g --pids-limit 512 --log-driver local --restart unless-stopped "
   grep -qx "FROM ghcr.io/actions/actions-runner@sha256:$digest" "$MOCK/Dockerfile"
@@ -131,8 +136,16 @@ linux_host() (
   MEMORY=4294967296 reject "$cli" stop linux --mode container
   PIDS=0 reject "$cli" stop linux --mode container
   PRIV=true reject "$cli" stop linux --mode container
+  grep -Fxq 'Erro: Container em estado ou configuração insegura. Estado: running.' "$tmp/out"
   MOUNTS='[{}]' reject "$cli" stop linux --mode container
   [ "$(cat "$MOCK/state")" = running ]
+  echo restarting > "$MOCK/state"
+  for action in status 'stop linux'; do
+    reject "$cli" $action --mode container
+    grep -q 'Estado: restarting. .*"Registro removido pelo GitHub"' "$tmp/out"
+    grep -Fxq "  docker --host unix://$SOCKET logs --tail 40 $NAME" "$tmp/out"
+  done
+  echo running > "$MOCK/state"
   "$cli" status | grep "$NAME modo=container máquina=running serviço=active GitHub=online"
   # Uma entrada inválida ou um provedor fora do ar não esconde os outros projetos.
   inventory=$HOME/.config/runnerbay

@@ -13,7 +13,7 @@ Consulte também a [preparação no Debian 13](linux.md#preparação-no-debian-1
 
 - **Docker ausente, parado ou sem acesso** — Confira `systemctl --user status docker` em uma sessão aberta com seu usuário, sem `sudo su`. O socket rootless fica em `$XDG_RUNTIME_DIR/docker.sock`.
 - **O Docker não aplica todos os limites** — Execute os comandos de delegação impressos pela CLI e reinicie o host.
-- **Container em estado ou configuração insegura** — Se o número de CPUs do host mudou, [recrie o container](container.md#imagem-local-e-migração). Em outros casos, investigue a divergência antes de recriar.
+- **Container em estado ou configuração insegura** — Com o estado `restarting`, execute o comando de log impresso pela CLI e confira se o [registro foi removido](linux.md#registro-removido-pelo-github). Se o número de CPUs do host mudou, [recrie o container](container.md#imagem-local-e-migração). Em outros casos, investigue a divergência antes de recriar.
 - **KVM indisponível** — Ative a virtualização no firmware. Se o host for uma VM, habilite a virtualização aninhada no provedor.
 - **Sem acesso ao Incus** — Confira se `id -nG` lista `incus`. A mudança de grupo só vale em uma nova sessão.
 - **VM sem IPv4, DNS ou saída para a internet** — Aplique as [regras de firewall](linux.md#firewall-das-vms) impressas pela CLI e repita o mesmo registro. A VM criada é aproveitada. Se a falha surgir após reiniciar o host, confira se as regras de `iptables` foram mantidas.

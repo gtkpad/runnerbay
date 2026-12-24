@@ -69,7 +69,7 @@ gh auth login
    runnerbay register dono/projeto --os linux --mode container
    ```
 
-O linger mantém o Docker ativo sem sessão aberta. O `install` baixa a imagem do runner e avisa se o linger estiver desligado.
+O linger mantém o Docker ativo sem sessão aberta. Sem ele, o runner para quando a sessão termina e não volta após reiniciar o host. Em uma sessão SSH, a CLI recusa `install`, `register` e `auto on` até o linger ser ativado. Fora do SSH, apenas avisa.
 
 A CLI recusa um Docker que não aplique limites de CPU, memória e processos. Nesse caso, [delegue os cgroups](https://docs.docker.com/engine/security/rootless/tips/#limiting-resources) e reinicie o host.
 

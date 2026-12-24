@@ -35,7 +35,8 @@ machine dev
     if (remote_prepare "$value" status) 2>"$tmp/out"; then echo "Máquina aceita: $value"; exit 1; fi
     grep -Eq 'Use --host MÁQUINA|Máquina repetida: dev' "$tmp/out"
   done
-  for value in '' ';id' '$(id)' '`id`' "'" 'a b' $'linux\nid' 'a/b;id' 'https://exemplo.com/a/b' '../x' '~' 'ação'; do
+  for value in '' ';id' '$(id)' '`id`' "'" 'a b' $'linux\nid' 'a/b;id' 'https://exemplo.com/a/b' \
+    'https://exemplo.com/x@github.com/a/b.git' 'https://exemplo.com?@github.com/a/b' 'https://exemplo.com#@github.com/a/b' '../x' '~' 'ação'; do
     if (remote_prepare dev status "$value") 2>"$tmp/out"; then echo "Argumento aceito: $value"; exit 1; fi
     grep -Eq 'caractere inválido|Use dono/repositório' "$tmp/out"
   done

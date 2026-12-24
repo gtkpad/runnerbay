@@ -388,6 +388,8 @@ select_targets() {
 normalize_repo() {
   repo=${1%/}
   case "$repo" in
+    # O @ depois do caminho não separa a credencial, e o servidor é outro.
+    https://*[/?#]*@github.com/*) ;;
     https://github.com/*|https://*@github.com/*) repo=${repo#https://*github.com/}; repo=${repo%.git} ;;
     git@github.com:*) repo=${repo#git@github.com:}; repo=${repo%.git} ;;
     ssh://git@github.com/*) repo=${repo#ssh://git@github.com/}; repo=${repo%.git} ;;

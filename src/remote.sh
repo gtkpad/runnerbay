@@ -33,6 +33,8 @@ remote_all() {
   remote_digest=$(sha256 < "$remote_file")
   if [ "$action:$patch" = register:1 ]; then
     [[ "$remote_hosts" != *,* ]] || fail 'Use --ajustar com uma máquina por vez.'
+    # O ajuste edita o clone desta máquina.
+    detect_host
     check_adjust
     remote_args=${remote_args// --ajustar/}
   fi

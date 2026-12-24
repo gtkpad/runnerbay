@@ -101,7 +101,7 @@ doctor() {
 main() {
   root=$HOME/.config/runnerbay
   action=register; platform=''; filter=''; systems=linux
-  requested=''; mode=vm
+  requested=''; mode=vm; host=''
   all=0; shared=0; patch=0; count=0; targets=(); remote_hosts=''
   if [ "${1:-}" = --host ]; then shift; remote_prepare "$@"; shift; fi
   case "${1:-}" in
@@ -114,7 +114,7 @@ main() {
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
   esac
   case "${1:-}" in -h|--help) usage; return;; esac
-  detect_host
+  [ -n "$remote_hosts" ] || detect_host
   case "$action" in
     doctor) [ "$host" = linux ] || systems=linux,macos,windows ;;
     status|start|stop|restart|logs)

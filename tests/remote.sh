@@ -90,6 +90,12 @@ grep -Fq -- "$options -o BatchMode=yes -T -- dev exec /bin/bash " "$tmp/ssh"
 cp "$cli" "$tmp/runnerbay"
 PATH=$tmp:$PATH accept bash runnerbay --host dev status
 connections 1
+# O sistema desta máquina só importa quando a CLI age nela.
+HOST_OS=FreeBSD accept "$cli" --host dev status
+for value in status '--host dev --ajustar'; do
+  HOST_OS=FreeBSD reject "$cli" $value
+  grep -q 'Execute no Mac ou no Linux' "$tmp/out"
+done
 
 # No terminal, o ssh pode pedir a senha e o comando recebe um terminal. O envio da CLI nunca recebe.
 terminal() {

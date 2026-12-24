@@ -4,6 +4,7 @@ auto() {
     1:-h|1:--help) usage; return ;;
     *) fail 'Use runnerbay auto on|off|status.' ;;
   esac
+  if [ -n "$remote_hosts" ]; then remote_all; return; fi
   detect_host
   [ "$host" = linux ] || fail 'A partida sob demanda só existe em host Linux.'
   auto_unit=runnerbay-auto.service

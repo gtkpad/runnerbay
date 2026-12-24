@@ -12,12 +12,13 @@ sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
 }
 detect_host() {
-  case "$(uname -s)" in
+  local system=${1-$(uname -sm)}
+  case "${system% *}" in
     Darwin) host=macos; vm=orbstack ;;
     Linux) host=linux; vm=incus ;;
     *) fail 'Execute no Mac ou no Linux.' ;;
   esac
-  case "$(uname -m)" in
+  case "${system#* }" in
     x86_64) host_arch=x64 ;;
     arm64|aarch64) host_arch=arm64 ;;
     *) fail 'Arquitetura não suportada. Use x64 ou ARM64.' ;;
@@ -44,6 +45,11 @@ check_linger() {
 need_brew() {
   command -v brew >/dev/null 2>&1 || fail 'Para instalar ferramentas ausentes, instale o Homebrew em https://brew.sh ou instale gh e OrbStack diretamente.'
 }
+check_adjust() {
+  [ $((all+count)) = 0 ] || fail 'Use --ajustar no clone sem listar projetos.'
+  need_apt git python3
+  python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))'
+}
 usage() {
   cat <<'HELP'
 RunnerBay — runners privados no Mac e no Linux
@@ -57,6 +63,7 @@ RunnerBay — runners privados no Mac e no Linux
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
   runnerbay auto on|off|status  Liga o container quando há job na fila (host Linux)
+  runnerbay --host MÁQUINA[,MÁQUINA] COMANDO  Executa em outras máquinas por SSH
 Modos: --mode vm (padrão), --mode container (Linux, sem Docker interno)
 ou --mode native (macOS ARM64 ou Linux com systemd, somente código confiável,
 conta dedicada).
@@ -95,14 +102,15 @@ main() {
   root=$HOME/.config/runnerbay
   action=register; platform=''; filter=''; systems=linux
   requested=''; mode=vm
-  all=0; shared=0; patch=0; count=0; targets=()
+  all=0; shared=0; patch=0; count=0; targets=(); remote_hosts=''
+  if [ "${1:-}" = --host ]; then shift; remote_prepare "$@"; shift; fi
   case "${1:-}" in
     --version)
       [ "$#" -eq 1 ] || fail 'Use runnerbay --version sem outros argumentos.'
       printf 'RunnerBay %s\n' "$RUNNERBAY_VERSION"
       return ;;
     skill) shift; skill "$@"; return ;;
-    auto) shift; auto "$@"; return ;;
+    auto) shift; action=auto; auto "$@"; return ;;
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
   esac
   case "${1:-}" in -h|--help) usage; return;; esac
@@ -124,6 +132,7 @@ main() {
       --os)
         case "$action" in register|install|doctor) shift; systems=${1:-} ;; *) fail 'Use o sistema como argumento posicional.';; esac ;;
       -h|--help) usage; return ;;
+      --host) fail 'Use --host antes do comando: runnerbay --host MÁQUINA COMANDO.' ;;
       -*) fail "Opção inválida: $1" ;;
       *) targets[count]=$1; count=$((count+1)) ;;
     esac
@@ -131,6 +140,7 @@ main() {
   done
   mode=${requested:-vm}
   case "$mode" in vm|container|native) ;; *) fail 'Modo inválido.';; esac
+  if [ -n "$remote_hosts" ]; then remote_all; return; fi
   case "$action" in
     status|start|stop|restart|logs)
       [ $((all+shared+patch)) = 0 ] && [ "$count" -le 1 ] || fail 'Informe um único filtro.'
@@ -159,11 +169,7 @@ main() {
     [ "$shared" = 0 ] || fail 'Compartilhamento exige --mode vm.'
   fi
   [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
-  if [ "$patch" = 1 ]; then
-    [ $((all+count)) = 0 ] || fail 'Use --ajustar no clone sem listar projetos.'
-    need_apt git python3
-    python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))'
-  fi
+  if [ "$patch" = 1 ]; then check_adjust; fi
   if [ "$action:$mode" = install:native ]; then
     [ "$count" = 1 ] && [ "$systems" = "$host" ] || fail "Use install dono/repo --os $host --mode native."
   elif [ "$action" = install ]; then
@@ -378,15 +384,20 @@ select_targets() {
     targets[0]=$origin; count=1
   fi
 }
-metadata() {
+# A URL pode conter uma credencial, por isso só dono/nome segue adiante.
+normalize_repo() {
   repo=${1%/}
   case "$repo" in
-    https://github.com/*) repo=${repo#https://github.com/}; repo=${repo%.git} ;;
+    https://github.com/*|https://*@github.com/*) repo=${repo#https://*github.com/}; repo=${repo%.git} ;;
     git@github.com:*) repo=${repo#git@github.com:}; repo=${repo%.git} ;;
     ssh://git@github.com/*) repo=${repo#ssh://git@github.com/}; repo=${repo%.git} ;;
   esac
   [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] && [ "${repo#*/}" != '..' ] && [ "${repo#*/}" != '.' ] ||
     fail 'Use dono/repositório ou uma URL do github.com.'
+}
+
+metadata() {
+  normalize_repo "$1"
   meta=$(gh api "repos/$repo" --jq '[.full_name,.owner.id,.id,.private,.archived,.disabled] | @tsv') ||
     fail "Sem acesso a $repo. Verifique a conta do gh e a permissão repo."
   IFS=$'\t' read -r repo owner_id repo_id private archived disabled <<<"$meta"
@@ -821,6 +832,7 @@ auto() {
     1:-h|1:--help) usage; return ;;
     *) fail 'Use runnerbay auto on|off|status.' ;;
   esac
+  if [ -n "$remote_hosts" ]; then remote_all; return; fi
   detect_host
   [ "$host" = linux ] || fail 'A partida sob demanda só existe em host Linux.'
   auto_unit=runnerbay-auto.service
@@ -990,6 +1002,144 @@ auto_list() {
     [ "$total" -gt "$((page*100))" ] || return 0
     page=$((page+1))
   done
+}
+# Só estes caracteres chegam ao ssh e ao shell da outra máquina.
+remote_match() (
+  LC_ALL=C
+  [[ "$1" =~ ^$2$ ]]
+)
+
+remote_prepare() {
+  local arg seen=, one='([A-Za-z0-9][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._-]*'
+  remote_match "${1:-}" "$one(,$one)*" || fail 'Use --host MÁQUINA[,MÁQUINA] COMANDO, com nomes do ~/.ssh/config ou usuario@maquina.'
+  remote_hosts=$1
+  shift
+  for arg in ${remote_hosts//,/ }; do
+    [[ "$seen" != *",$arg,"* ]] || fail "Máquina repetida: $arg"
+    seen=$seen$arg,
+  done
+  case "${1:-} ${2:-}" in
+    '--version '*|'skill '*|'auto run'*) fail "A opção --host não vale para $1." ;;
+  esac
+  remote_args=''
+  for arg in "$@"; do
+    case "$arg" in */*) normalize_repo "$arg"; arg=$repo ;; esac
+    remote_match "$arg" '[A-Za-z0-9._/,-]+' || fail 'Argumento vazio ou com caractere inválido.'
+    remote_args="$remote_args $arg"
+  done
+}
+
+remote_all() {
+  local target result failed=0 system
+  # Quem executa a CLI por um pipe não tem o arquivo para enviar.
+  remote_file=${BASH_SOURCE[0]:-}
+  grep -qs "^readonly RUNNERBAY_VERSION=$RUNNERBAY_VERSION\$" "$remote_file" || fail 'A opção --host exige a CLI em arquivo. Instale com: bash install.sh'
+  remote_digest=$(sha256 < "$remote_file")
+  if [ "$action:$patch" = register:1 ]; then
+    [[ "$remote_hosts" != *,* ]] || fail 'Use --ajustar com uma máquina por vez.'
+    check_adjust
+    remote_args=${remote_args// --ajustar/}
+  fi
+  if [ "$action:$((all+count))" = register:0 ]; then
+    repo=$(git remote get-url origin 2>/dev/null) || fail 'Informe dono/projeto ou execute no clone, com um origin do GitHub.'
+    normalize_repo "$repo"
+    remote_args="$remote_args $repo"
+  fi
+  remote_ssh=(ssh -a -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o RemoteCommand=none -o ClearAllForwardings=yes)
+  remote_tty=-t
+  if ! [ -t 0 ] || ! [ -t 1 ]; then
+    remote_tty=-T
+    remote_ssh+=(-o BatchMode=yes)
+    exec </dev/null
+  fi
+  # O ssh sem terminal trata o Ctrl-C e sai com 255, o que passaria para a próxima máquina.
+  trap 'exit 130' INT
+  for target in ${remote_hosts//,/ }; do
+    printf '== %s ==\n' "$target"
+    set +e
+    ( set -e; remote_run "$target" )
+    result=$?
+    set -e
+    case "$result" in
+      0) continue ;;
+      130) exit 130 ;;
+      255) echo "Erro: Sem conexão com $target, ou a conexão caiu. A operação pode ter ficado pela metade. Confira com: runnerbay --host $target status" >&2 ;;
+      *) echo "Falha em $target." >&2 ;;
+    esac
+    failed=1
+  done
+  [ "$failed" = 0 ] || return 1
+  if [ "$action:$patch" = register:1 ]; then
+    # Só a última linha vale, pois o .bashrc da outra máquina pode imprimir algo.
+    system=$("${remote_ssh[@]}" -T -- "$remote_hosts" 'echo; uname -sm' | tail -n 1) ||
+      fail "O runner foi registrado, mas $remote_hosts não informou o sistema. Repita o comando para ajustar os workflows."
+    detect_host "$system"
+    log 'Ajustando os workflows do clone local'
+    adjust_workflows
+  fi
+}
+
+remote_run() {
+  local result=0
+  remote_call "$1" || result=$?
+  if [ "$result" = 90 ]; then
+    remote_update "$1"
+    result=0
+    remote_call "$1" || result=$?
+    [ "$result" != 90 ] || fail 'A CLI da outra máquina mudou durante a operação. Repita o comando.'
+  fi
+  return "$result"
+}
+
+# Sai com 90 se a CLI da outra máquina faltar ou for diferente da local.
+remote_call() {
+  # Este texto vai entre aspas simples: sem aspa simples, barra invertida, exclamação ou quebra de linha, que o csh não aceita.
+  local run='trap "exit 130" INT; cli=$HOME/.local/bin/runnerbay; '
+  run+='sum=$({ sha256sum < "$cli" || shasum -a 256 < "$cli"; } 2>/dev/null); '
+  run+='[ "${sum%% *}" = "$1" ] || exit 90; shift; /bin/bash "$cli" "$@"'
+  "${remote_ssh[@]}" "$remote_tty" -- "$1" "exec /bin/bash --norc -c '$run' _ $remote_digest$remote_args"
+}
+
+# O bash -s lê o script byte a byte e deixa o arquivo, que vem em seguida, para o cat de remote_receive.
+remote_update() {
+  {
+    declare -f fail sha256 remote_receive
+    echo 'remote_receive "$@"; exit'
+    cat "$remote_file"
+  } | "${remote_ssh[@]}" -T -- "$1" "exec /bin/bash -s -- $RUNNERBAY_VERSION $remote_digest"
+}
+
+# Roda na outra máquina, sem o resto da CLI.
+remote_receive() {
+  set -euo pipefail
+  umask 077
+  local cli=$HOME/.local/bin/runnerbay version newest
+  if [ -L "$cli" ] || { [ -e "$cli" ] && { [ ! -f "$cli" ] || ! grep -Fq '# RunnerBay CLI.' "$cli"; }; }; then
+    fail "$cli não é do RunnerBay. Nada foi alterado."
+  fi
+  if [ -e "$cli" ]; then
+    version=$(sed -n 's/^readonly RUNNERBAY_VERSION=//p' "$cli")
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$cli não informa uma versão válida. Nada foi alterado. Reinstale a CLI nessa máquina."
+    newest=$(printf '%s\n' "$version" "$1" | sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1)
+    if [ "$version" = "$1" ]; then
+      printf 'Substituindo o build %.8s pelo local %.8s (mesma versão, %s).\n' "$(sha256 < "$cli")" "$2" "$1" >&2
+    elif [ "$newest" = "$1" ]; then
+      echo "Atualizando a CLI de $version para $1." >&2
+    else
+      fail "A CLI dessa máquina é mais nova ($version) que a local ($1). Atualize a local. Nada foi alterado."
+    fi
+  else
+    echo "Instalando a CLI $1 em $cli." >&2
+  fi
+  mkdir -p "${cli%/*}"
+  temp=$(mktemp "${cli%/*}/.runnerbay.XXXXXXXX")
+  trap 'rm -f "$temp"' EXIT
+  cat > "$temp"
+  [ "$(sha256 < "$temp")" = "$2" ] && /bin/bash -n "$temp" || fail 'A CLI chegou incompleta. Nada foi alterado.'
+  chmod 755 "$temp"
+  mv -f "$temp" "$cli"
+  # O serviço ativo mantém a versão antiga em memória.
+  systemctl --user try-restart runnerbay-auto.service 2>/dev/null || :
 }
 guest() { "$vm"_exec "$machine" root "$@"; }
 linux_prepare() {

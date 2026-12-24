@@ -62,22 +62,21 @@ setup_repo() {
   fi
   lookup
   power_state
-  if [ "$power" = absent ]; then
-    [ -z "$saved" ] || fail "Registro órfão: $repo"
-    [ -z "$remote" ] || runner_elsewhere
-  fi
   if [ "$provider" = linux ]; then
     local alternate names
     alternate=$(shared=$((1-shared)); identity; echo "$machine")
     names=$("$vm"_list | jq -er 'map(.name)|join(",")')
     if [[ ",$names," == *",$alternate,"* && -z "$saved" ]]; then
-      [ "$shared" = 0 ] && [ -z "$remote" ] || fail 'Possível instalação em outro modo.'
+      [[ "$shared" = 0 && ( -z "$remote" || "$power" = absent ) ]] || fail 'Possível instalação em outro modo.'
       [ "$("$vm"_list | jq -r --arg m "$alternate" '.[]|select(.name==$m)|.state')" = running ] &&
         "$vm"_exec "$alternate" root test ! -e "$dir" || fail 'Confira a instalação compartilhada antes de prosseguir.'
     fi
-  elif [ "$mode" = vm ]; then
-    exclusive
   fi
+  if [ "$power" = absent ]; then
+    [ -z "$saved" ] || fail "Registro órfão: $repo"
+    [ -z "$remote" ] || runner_elsewhere
+  fi
+  if [ "$mode" = vm ] && [ "$os" != linux ]; then exclusive; fi
   if [ -n "$saved" ] && [ -n "$remote" ] && [ "$saved" != "$remote" ]; then fail 'Conflito remoto.'; fi
   if [ "$shared:$power" = 1:stopped ]; then confirm_machine_projects; fi
   "$provider"_prepare

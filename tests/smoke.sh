@@ -494,15 +494,23 @@ RULES
   VM=runnerbay-linux-user-1 reject "$cli" --compartilhar a/b
   grep -q 'Modo ou identidade mudou' "$tmp/out"
   rm "$inventory/linux-22.json"
-  # Sem inventário, uma VM dedicada impede migrar para a compartilhada em silêncio.
+  # Sem inventário, o runner online pode estar neste host, na VM do outro tipo.
   reject "$cli" --compartilhar a/b
-  grep -q 'outra máquina, não o remova. .*Settings → Actions → Runners' "$tmp/out"
+  grep -q 'Possível instalação em outro modo' "$tmp/out"
+  VM=runnerbay-linux-user-1 reject "$cli" register a/b
+  grep -q 'Confira a instalação compartilhada' "$tmp/out"
+  # Uma VM dedicada também impede migrar para a compartilhada em silêncio.
   touch "$HOME/removed"
   reject "$cli" --compartilhar a/b
   grep -q 'Possível instalação em outro modo' "$tmp/out"
   VM=runnerbay-linux-user-1 reject "$cli" register a/b
   grep -q 'Confira a instalação compartilhada' "$tmp/out"
-  rm -r "$HOME/guest" "$HOME/power"
+  # A VM compartilhada só tem outros projetos: o runner online é de outra máquina.
+  rm -r "$HOME/guest" "$HOME/removed"
+  VM=runnerbay-linux-user-1 reject "$cli" register a/b
+  grep -q 'outra máquina, não o remova. .*Settings → Actions → Runners' "$tmp/out"
+  touch "$HOME/removed"
+  rm "$HOME/power"
   export VM=runnerbay-linux-user-1 OWNER=owner-1
   "$cli" --compartilhar a/b | grep '1 de 1'
   grep -q '^incus launch images:ubuntu/24.04 runnerbay-linux-user-1 .*limits.cpu=4 .*runnerbay-owner=owner-1 ' "$HOME/calls"

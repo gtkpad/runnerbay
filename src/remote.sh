@@ -101,7 +101,7 @@ remote_call() {
 # O bash -s lê o script byte a byte e deixa o arquivo, que vem em seguida, para o cat de remote_receive.
 remote_update() {
   {
-    declare -f fail sha256 remote_receive
+    declare -f fail sha256 detect_host remote_receive
     echo 'remote_receive "$@"; exit'
     cat "$remote_file"
   } | "${remote_ssh[@]}" -T -- "$1" "exec /bin/bash -s -- $RUNNERBAY_VERSION $remote_digest"
@@ -110,6 +110,7 @@ remote_update() {
 # Roda na outra máquina, sem o resto da CLI.
 remote_receive() {
   set -euo pipefail
+  detect_host
   umask 077
   local cli=$HOME/.local/bin/runnerbay version newest
   if [ -L "$cli" ] || { [ -e "$cli" ] && { [ ! -f "$cli" ] || ! grep -Fq '# RunnerBay CLI.' "$cli"; }; }; then

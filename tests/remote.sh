@@ -153,6 +153,18 @@ grep -q 'não é do RunnerBay' "$tmp/out"
 [ -L "$tmp/hosts/alheia/.local/bin/runnerbay" ]
 cmp "$tmp/outro" "$tmp/clone.sh"
 
+# A CLI não é instalada para o root nem em um sistema que ela não atende.
+machine root
+printf '#!/bin/bash\necho 0\n' > "$tmp/hosts/root/bin/id"
+chmod 755 "$tmp/hosts/root/bin/id"
+machine bsd
+echo HOST_OS=FreeBSD > "$tmp/hosts/bsd/env"
+for name in root bsd; do
+  reject "$cli" --host "$name" status
+  grep -Eq '^Erro: Execute (sem sudo|no Mac ou no Linux)' "$tmp/out"
+  [ -z "$(ls "$tmp/hosts/$name/.local/bin")" ]
+done
+
 # Um envio cortado mantém a CLI anterior.
 machine cortada "$tmp/0.9.0"
 touch "$tmp/hosts/cortada/corrupt"

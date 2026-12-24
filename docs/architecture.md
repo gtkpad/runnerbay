@@ -58,8 +58,8 @@ No Mac, o nome remoto dos novos modos é `runnerbay-SISTEMA-MODO-ID`. No host Li
 | macOS | macOS `native` | Conta padrão e LaunchDaemon | [Jobs ARM64 em conta dedicada](macos.md#macos-nativo), isolamento de arquivo privado, bloqueio de parada durante o job e reinício do serviço. |
 | macOS | macOS `vm` | Tart | Operações simuladas. Falta executar o ciclo completo em VM. |
 | macOS | Windows `vm` | UTM | Operações simuladas e XML validado. Falta qualificar instalação e job na VM. |
-| Linux | Linux `container` | Docker rootless em Debian 13 x64 | [Jobs x64](linux.md#validação), limites aplicados, partida sob demanda e recusa de parada durante job. |
-| Linux | Linux `vm` | Incus em Debian 13 x64 | [Jobs x64](linux.md#validação) com Docker, Compose, Buildx, `services:` e `container:`. |
+| Linux | Linux `container` | Docker rootless em Debian 13 x64 | [Jobs x64](linux.md#validação), limites aplicados, recusa de parada durante job e partida sob demanda, inclusive após dois reinícios do servidor. Falta confirmar a volta de um container ligado durante o reinício. |
+| Linux | Linux `vm` | Incus em Debian 13 x64 | [Jobs x64](linux.md#validação) com Docker, Compose, Buildx, `services:` e `container:` e volta após dois reinícios do servidor. |
 | Linux | Linux `native` | systemd em VM Debian 13 x64 descartável | [Jobs x64](linux.md#validação) em conta dedicada e volta após reiniciar a VM. |
 
 Em 15/12/2026, no Mac, os modos nativo e container concluíram quatro jobs cada no mesmo repositório privado. Na última rodada, os dois apareceram ocupados simultaneamente e concluíram os jobs com suas respectivas etiquetas. O teste incluiu espera controlada para observar a ocupação. A duração não mede desempenho de build.
@@ -96,7 +96,7 @@ Em 15/12/2026, o contador de reinícios passou de zero para um após SIGTERM no 
 
 ## Compatibilidade e limites
 
-O Ubuntu tradicional no Mac conserva `gha-repo-ID` ou `gha-user-OWNER`, `/etc/orb-actions-owner`, `/var/lib/orb-actions-ready-v1`, `ghaID`, `/home/ghaID/actions-runner`, `orb-ID`, etiqueta `orbstack` e unidades do systemd. Uma lista vazia confirmada difere de falha de consulta. Com identidade local comprovada e registro remoto ausente, a CLI para a unidade, guarda a configuração anterior em `.previous.*` no convidado e registra sem `--replace`. Um ID conflitante bloqueia a operação.
+O Ubuntu tradicional no Mac conserva `gha-repo-ID` ou `gha-user-OWNER`, `/etc/orb-actions-owner`, `/var/lib/orb-actions-ready-v1`, `ghaID`, `/home/ghaID/actions-runner`, `orb-ID`, etiqueta `orbstack` e unidades do systemd. Uma lista vazia confirmada difere de falha de consulta. Com registro remoto ausente e identidade local comprovada, ou já apagada pelo próprio runner, a CLI para a unidade, guarda a configuração anterior em `.previous.*` no convidado e registra sem `--replace`. Um ID conflitante bloqueia a operação.
 
 A parada exige confirmação de todos os runners inventariados da máquina. Em modo compartilhado, uma unidade extra bloqueia a operação. A API não reserva o runner entre a consulta e a parada. Suspenda novos disparos se precisar de uma janela sem concorrência. A exclusão entre Tart e UTM cobre VMs RunnerBay visíveis aos provedores. Não gerencia máquinas externas.
 

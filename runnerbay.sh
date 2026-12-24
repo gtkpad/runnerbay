@@ -2320,7 +2320,9 @@ runnerbay restart linux dono/projeto --mode vm
 Em host Linux com o modo container, `runnerbay auto on` instala um serviço que
 liga o container quando há job na fila e o para após 10 minutos ocioso, mesmo
 que tenha sido ligado manualmente. Consulte com `runnerbay auto status` e
-desative com `runnerbay auto off`. Só altere se o pedido incluir isso.
+desative com `runnerbay auto off`. Só altere se o pedido incluir isso. Depois
+de atualizar a CLI, o serviço ativo só usa a versão nova ao repetir
+`runnerbay auto on`.
 
 Confira os outros projetos da máquina. Não force parada ou reinício com job
 ativo, serviço inacessível ou estado incerto. Revise dados privados nos logs.

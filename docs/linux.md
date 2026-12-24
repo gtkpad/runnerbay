@@ -144,7 +144,7 @@ Em todos os modos, o job alcança a internet e a rede local do host pela interfa
 
 Disponível só em host Linux e no modo `container`. Um serviço systemd do seu usuário liga o container quando há job na fila com a etiqueta dele. A consulta ocorre a cada 15 segundos.
 
-O serviço exige a CLI em `~/.local/bin/runnerbay` e o login salvo por `gh auth login`. Ele não usa `GH_TOKEN` nem `GITHUB_TOKEN` da sua sessão.
+O serviço exige a CLI em `~/.local/bin/runnerbay` e o login salvo por `gh auth login`. Ele não usa `GH_TOKEN` nem `GITHUB_TOKEN` da sua sessão. Depois de atualizar a CLI, repita `runnerbay auto on`, pois o serviço em execução continua na versão anterior.
 
 | Comando | Efeito |
 | --- | --- |
@@ -170,16 +170,18 @@ Um runner parado com `runnerbay stop` continua parado, exceto com a [partida sob
 
 ## Registro removido pelo GitHub
 
-O GitHub remove um runner sem conexão por mais de 14 dias, e a CLI passa a informar `Registro órfão ou divergente`. No modo `vm`, repita `runnerbay register dono/projeto --os linux --mode vm`. A VM é mantida.
+O GitHub remove um runner sem conexão por mais de 14 dias, e a CLI passa a informar `Registro órfão ou divergente`. No modo `vm`, repita `runnerbay register dono/projeto --os linux --mode vm`. A VM é mantida. Se ela for compartilhada, repita o `register` de cada projeto com `--compartilhar`.
 
-Nos outros modos, descarte a instalação local e registre de novo. O mesmo procedimento vale para um registro interrompido antes de salvar o inventário. Nesse caso, remova antes o runner em Settings → Actions → Runners, se ele aparecer lá.
+Nos outros modos, descarte a instalação local e registre de novo. O mesmo procedimento vale para um registro interrompido antes de salvar o inventário. Nesse caso, remova antes o runner em Settings → Actions → Runners, se ele aparecer lá e não for de outra máquina.
 
 1. Tire a entrada do projeto de `~/.config/runnerbay`, se existir: `linux-container-ID.json` ou `linux-native-ID.json`.
 2. Remova o que o modo criou. Em `container`, os caches do projeto são perdidos.
 
    ```bash
-   # container
+   # container, com a imagem local criada para ele
+   image=$(docker inspect --format '{{.Image}}' runnerbay-linux-container-x64-ID)
    docker rm -f runnerbay-linux-container-x64-ID
+   docker rmi "$image"
    # native
    sudo systemctl disable --now runnerbay-ID.service
    sudo rm -r /var/lib/runnerbay/ID/data/runner
@@ -220,15 +222,15 @@ Se o runner novo falhar, volte temporariamente ao GitHub com `gh variable set US
 
 ## Validação
 
-Em 23/12/2026, um servidor Debian 13 x64 executou jobs reais de um repositório privado do GitHub, com o Actions Runner 2.339.
+Em 23 e 24/12/2026, um servidor Debian 13 x64 executou jobs reais de repositórios privados do GitHub, com o Actions Runner 2.339.
 
 | Modo | Ambiente | Confirmado com jobs reais |
 | --- | --- | --- |
 | `container` | Docker rootless | Limites de CPU, memória e processos, isolamento do host, Node.js, Python e `uv`, workspace limpo entre jobs e atualização de um container já existente |
-| Partida sob demanda | Docker rootless | Início do job entre 23 e 29 segundos com o container parado, parada após 10 minutos ocioso e nova partida |
-| `vm` | Incus 6.0 com KVM | Docker, Compose, Buildx, `services:`, `container:`, Node.js, Python e atualização de uma VM já existente |
+| Partida sob demanda | Docker rootless | Serviço permanente do `auto on`, início do job entre 23 e 47 segundos com o container parado, parada após 10 minutos ocioso e nova partida, inclusive após dois reinícios do servidor |
+| `vm` | Incus 6.0 com KVM | Docker, Compose, Buildx, `services:`, `container:`, Node.js, Python, atualização de uma VM já existente e volta após dois reinícios do servidor |
 | `native` | systemd em uma VM Debian 13 descartável | `actions/checkout`, Node.js, `uv`, isolamento do host e volta após reiniciar a VM |
 
 Nos três modos, a parada foi recusada durante um job, um job na fila rodou após o `start` e o registro repetido manteve o mesmo runner. Com a VM parada, o job da fila começou em cerca de 1 minuto. A criação da VM levou cerca de 3 minutos.
 
-Não foram verificados um host ARM64 real, a volta dos runners após reiniciar o servidor nem o serviço permanente do `runnerbay auto on` com jobs reais. O serviço foi testado em uma VM com o GitHub simulado.
+Um dos reinícios ocorreu sem desligamento ordenado. Não foram verificados um host ARM64 real nem a volta de um container que estava ligado durante o reinício.

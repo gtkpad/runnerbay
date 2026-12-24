@@ -53,6 +53,17 @@ Em 15/12/2026, no macOS ARM64, a verificação usou uma pasta pessoal temporári
 - **Seleção ambígua** — Consulte `runnerbay status` e repita a operação com `--mode vm`, `--mode container` ou `--mode native`. O filtro de sistema vem imediatamente após o comando.
 - **Container desconhecido** — Compare `docker ps -a --no-trunc`, com `--context orbstack` no Mac ou `--context rootless` no host Linux, com o campo `instance` de `~/.config/runnerbay/linux-container-ID.json`. Confirme a origem da imagem, a conta, o registro remoto e as montagens antes de intervir. O nome sozinho não comprova propriedade.
 - **Jobs falham em "Set up runner"** — Até a v0.1.0, uma pasta somente leitura deixada por um job, como o cache de módulos do Go, impedia a limpeza e derrubava todos os jobs seguintes. No modo `container`, atualize a CLI e repita `runnerbay register dono/projeto --mode container`. O runner e o container são mantidos. No modo `native` do Mac, a limpeza pertence ao root e só muda com uma nova instalação. Para liberar o runner, devolva a permissão com a conta dedicada, trocando ID e PROJETO: `sudo -u rbID chmod -R u+rwx /Library/RunnerBay/ID/data/runner/_work/PROJETO/PROJETO`.
+- **"Set up runner" falha após um `chmod` na raiz do workspace** — Um job com `chmod 000 .` ou `chmod -R 644 .` impede até o início da limpeza, porque o runner a executa dentro dessa pasta. Os jobs seguintes não se recuperam sozinhos. Devolva a permissão por fora, trocando ID e PROJETO. A limpeza do próximo job corrige as subpastas. No Mac, comece por `docker --context orbstack exec runnerbay-linux-container-ID` ou `orb -m gha-repo-ID -u root` e, no modo `native`, troque `/var/lib/runnerbay` por `/Library/RunnerBay`.
+
+  ```bash
+  # container
+  docker exec runnerbay-linux-container-x64-ID chmod u+rwx /home/runner/_work/PROJETO/PROJETO
+  # vm
+  incus exec runnerbay-linux-x64-ID -- chmod u+rwx /home/ghaID/actions-runner/_work/PROJETO/PROJETO
+  # native
+  sudo -u rbID chmod u+rwx /var/lib/runnerbay/ID/data/runner/_work/PROJETO/PROJETO
+  ```
+
 - **Checkout falha com `EACCES` no modo `vm`** — Um job com `container:` ou Docker pode deixar arquivos do root no workspace. Até a v0.1.0, eles travavam os jobs seguintes. Atualize a CLI e execute `runnerbay register dono/projeto --mode vm` e, sem job em andamento, `runnerbay restart linux dono/projeto --mode vm`. A partir daí, a VM devolve o dono e a permissão dos arquivos antes de cada job.
 - **Conta ou serviço divergente** — Confira `id rbID`, `launchctl print system/org.runnerbay.ID` e os caminhos do [guia nativo do Mac](macos.md#macos-nativo) ou, no Linux, `systemctl cat runnerbay-ID.service` e os caminhos do [guia do host Linux](linux.md#execução-direta-no-host). Substitua ID pelo número do repositório. Não execute a CLI com sudo. Se a instalação foi interrompida, preserve os arquivos para revisão administrativa.
 - **Job em fila** — Confira a etiqueta exata em Settings → Actions → Runners. Os novos modos não recebem etiquetas automáticas. Com o serviço parado ou offline, use o modo correto em `start`. Para jobs ajustados, `USE_GITHUB_RUNNER=true` permite retornar ao GitHub em novas execuções.

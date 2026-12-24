@@ -4,6 +4,8 @@ O RunnerBay usa [SemVer 2.0.0](https://semver.org/lang/pt-BR/). `VERSION` guarda
 
 Durante a série `0.x`, incremente PATCH para correções compatíveis e MINOR para funcionalidades ou mudanças incompatíveis. Destaque incompatibilidades nas notas e inclua instruções de atualização quando necessárias. A versão `1.0.0` estabelece o contrato estável da CLI, da instalação e do inventário. A partir dela, incremente MAJOR para mudanças incompatíveis, MINOR para funcionalidades compatíveis e PATCH para correções compatíveis.
 
+Antes da release, confira a versão do runner fixada para o modo `container` em `GET /repos/{owner}/{repo}/actions/runners/deprecations/{versão}`. Se houver data de bloqueio, troque o digest conforme a [auditoria da imagem](container.md#auditoria-da-imagem).
+
 1. Atualize `VERSION` e adicione a seção `## vMAJOR.MINOR.PATCH` no início de [CHANGELOG.md](../CHANGELOG.md), abaixo do título. O texto da seção vira as notas da release.
 2. Execute `bash build.sh` e as quatro suítes em [AGENTS.md](../AGENTS.md#testes). Inclua `runnerbay.sh` e `install.sh` regenerados no commit e publique-o em `main`.
 3. Na aba Actions, acione **Validar e publicar release** em `main` e preencha a versão sem o prefixo `v`. Pelo terminal, execute `gh workflow run release.yml --ref main -f version="$(cat VERSION)"`.

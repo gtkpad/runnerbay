@@ -229,7 +229,7 @@ runnerbay start linux dono/projeto
 
 ## Atualização e remoção
 
-Repita a instalação para atualizar a CLI. O instalador baixa ou copia o arquivo para um temporário, verifica sua estrutura e sintaxe e só então substitui o comando existente.
+Repita a instalação para atualizar a CLI. O instalador baixa ou copia o arquivo para um temporário, verifica sua estrutura e sintaxe e só então substitui o comando existente. Em host Linux com a partida sob demanda ativa, repita `runnerbay auto on` depois de atualizar.
 
 O comando abaixo remove a CLI local.
 

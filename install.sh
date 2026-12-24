@@ -61,7 +61,7 @@ install_cli() {
   else
     cat "$source_file" > "$temp"
   fi
-  local digest=5f6b527191f351772e30bd26ca505a99e87f5aecfd36b378eff5f9235b4fb54a
+  local digest=bf9d007ad922ffc6e49e9fe0177bbb2976d3fdbae33a64f68e83f9d6082829a1
   if [ "$(sha256 < "$temp")" != "$digest" ] || ! /bin/bash -n "$temp"; then
     fail 'SHA-256 ou sintaxe inválida. Use install.sh e runnerbay.sh da mesma revisão.'
   fi

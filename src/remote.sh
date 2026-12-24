@@ -41,7 +41,7 @@ remote_all() {
     normalize_repo "$repo"
     remote_args="$remote_args $repo"
   fi
-  remote_ssh=(ssh -a -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o RemoteCommand=none -o ClearAllForwardings=yes)
+  remote_ssh=(ssh -a -x -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o RemoteCommand=none -o ClearAllForwardings=yes)
   remote_tty=-t
   if ! [ -t 0 ] || ! [ -t 1 ]; then
     remote_tty=-T

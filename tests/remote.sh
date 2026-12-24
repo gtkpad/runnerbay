@@ -83,7 +83,7 @@ restarted dev
 rm "$tmp/hosts/dev/calls"
 accept "$cli" --host dev status linux a/b --mode container
 connections 1
-options='-a -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o RemoteCommand=none -o ClearAllForwardings=yes'
+options='-a -x -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o RemoteCommand=none -o ClearAllForwardings=yes'
 grep -Fq -- "$options -o BatchMode=yes -T -- dev exec /bin/bash " "$tmp/ssh"
 [ ! -e "$tmp/hosts/dev/calls" ]
 # O Bash acha o nome sem caminho pelo PATH.

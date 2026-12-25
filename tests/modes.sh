@@ -105,6 +105,10 @@ linux_host() (
   SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' LINGER=no reject "$cli" install --mode container
   grep -q '^Erro: Sem linger' "$tmp/out"
   mv "$tmp/off.sock" "$tmp/system.sock"
+  chmod 000 "$tmp/system.sock"
+  SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' LINGER=no reject "$cli" install --mode container
+  grep -q '^Erro: Sem linger' "$tmp/out"
+  chmod 600 "$tmp/system.sock"
   SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' SOCKET=$tmp/system.sock LINGER=no "$cli" install --mode container > "$tmp/out" 2>&1
   if grep -q linger "$tmp/out"; then exit 1; fi
 

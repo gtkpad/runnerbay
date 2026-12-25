@@ -66,11 +66,11 @@ A CLI usa a parte antes do primeiro ponto, em minúsculas e com até 20 caracter
 
 ### Se a outra máquina for um Mac
 
-**Este caso ainda não foi testado.**
+**Só as consultas foram testadas**, com `status` e `doctor`. Registro e jobs por este caminho [ainda não têm prova real](#validação).
 
 - Em Ajustes do Sistema → Geral → Compartilhamento, ative [Acesso Remoto](https://support.apple.com/pt-br/guide/mac-help/mchlp1066/mac) e permita só o seu usuário.
 - Prepare o Mac pelo guia do [ambiente escolhido](../README.md#escolha-do-ambiente). Os modos e as etiquetas são os mesmos.
-- O GitHub CLI guarda o login no chaveiro do macOS, que pode negar o acesso a uma sessão SSH. A CLI agiria como se não houvesse login. Nesse caso, execute `gh auth login --insecure-storage` na sessão SSH. O login fica em um arquivo sem criptografia.
+- Confira onde está o login com `gh auth status`. Em arquivo (`hosts.yml`), ele funciona por SSH. No chaveiro do macOS (`keyring`), o acesso pode ser negado a uma sessão SSH, o que não foi testado. A CLI agiria como se não houvesse login. Nesse caso, execute `gh auth login --insecure-storage` na sessão SSH. O login fica em um arquivo sem criptografia.
 - No Mac não há etiqueta com o nome da máquina nem partida sob demanda. O mesmo projeto não pode ficar em dois Macs no mesmo modo.
 
 ## Registre o primeiro projeto
@@ -234,9 +234,14 @@ Em 24/12/2026, um servidor controlou uma VM por SSH real, ambos Debian 13 x64. O
 - `--ajustar` em um clone local.
 - Ctrl-C e queda da rede durante uma instalação. A queda foi percebida em cerca de 75 segundos, e repetir o comando concluiu a operação.
 
+Em 25/12/2026, com um Mac de Apple Silicon (macOS 27) e o servidor Debian 13 x64:
+
+- O Mac consultou o servidor, com e sem terminal, e registrou nele um projeto em `container`. Dois jobs fixados pela segunda etiqueta rodaram em seguida.
+- O servidor consultou o Mac com `status`, com e sem terminal, e `doctor`. O login do `gh` do Mac estava em arquivo.
+
 Ainda sem prova real:
 
 - Login em um terminal, com a pergunta do `gh`.
 - Modo `vm` por `--host`. Ele foi validado com o comando executado no próprio host.
-- Um Mac como a outra máquina.
+- Registro, controle e jobs com um Mac como a outra máquina, e o login do `gh` no chaveiro do macOS.
 - Um host Linux ARM64.

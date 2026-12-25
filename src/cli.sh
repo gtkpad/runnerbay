@@ -176,9 +176,10 @@ main() {
     [[ "$systems" != *,* && $((all+count+patch+shared)) = 0 ]] || fail 'Use install --os SISTEMA.'
   fi
   need_apt gh jq
+  # O login pode esperar 15 minutos pela pessoa e não usa o inventário.
+  authenticate
   lock
   command -v jq >/dev/null || { need_brew; brew install jq; }
-  authenticate
   if [ "$action" = install ]; then
     os=$systems; resolve_provider; prepare
     if [ "$mode" = native ]; then metadata "${targets[0]}"; identity; "$provider"_install; fi

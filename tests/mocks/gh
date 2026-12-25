@@ -22,6 +22,11 @@ case "$2" in
    if [ -n "${GH_ERROR:-}" ] && [ ! -e "$MOCK/login" ]; then echo "$GH_ERROR" >&2; exit "${GH_CODE:-1}"; fi
    echo a;;
  login)
+   # O login espera a pessoa por até 15 minutos, e os outros comandos precisam do inventário.
+   if [ "$HOST_OS" = Linux ] && [ -e "$HOME/.config/runnerbay/lock" ]; then
+     exec 8>>"$HOME/.config/runnerbay/lock"
+     flock -n 8 || { echo 'Inventário bloqueado durante o login.' >&2; exit 1; }
+   fi
    # Só as opções do gh 2.46.0, o pacote do Debian 13.
    for arg in "${@:3}"; do
      case "$arg" in

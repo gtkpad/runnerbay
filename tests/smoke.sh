@@ -403,28 +403,6 @@ RULES
   reject "$cli" stop linux
   grep -q 'Nenhuma instalação' "$tmp/out"
   [ -f "$inventory/lock" ]
-  # O navegador aberto no login não pode herdar o bloqueio.
-  (
-    source src/cli.sh
-    source src/inventory.sh
-    source src/github.sh
-    gh() {
-      case "$*" in
-        *--silent) return 4 ;;
-        'auth login'*)
-          if { true >&9; } 2>/dev/null; then echo 'Bloqueio herdado'; exit 1; fi
-          touch "$HOME/login" ;;
-        *) echo a ;;
-      esac
-    }
-    root=$inventory
-    detect_host
-    lock
-    authenticate
-    [ -e "$HOME/login" ]
-    true >&9
-  )
-  rm "$HOME/login"
   # Um inventário copiado do Mac é recusado antes de consultar provedores.
   : > "$HOME/calls"
   cp "$tmp/previous/linux-22.json" "$inventory/"
@@ -493,9 +471,10 @@ RULES
   GH_TOKEN=fake-secret GH_ERROR='gh: Bad credentials (HTTP 401)' reject "$cli" register a/b
   grep -q 'Confira GH_TOKEN ou GITHUB_TOKEN' "$tmp/out"
   if grep -q fake-secret "$tmp/out" || grep -q '^auth login' "$HOME/calls"; then exit 1; fi
-  GH_ERROR='gh: Bad credentials (HTTP 401)' "$cli" register a/b | grep '1 de 1'
-  grep -q '^auth login ' "$HOME/calls"
-  rm "$HOME/login"
+  for answer in '1 gh: Bad credentials (HTTP 401)' '4 To get started with GitHub CLI, please run:  gh auth login'; do
+    GH_CODE=${answer%% *} GH_ERROR=${answer#* } "$cli" register a/b | grep '1 de 1'
+    rm "$HOME/login"
+  done
   BOOT=degraded "$cli" register a/b
   DISK=4000000000 reject "$cli" register a/b
   grep -q 'não foi expandido' "$tmp/out"

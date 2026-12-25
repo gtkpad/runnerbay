@@ -176,9 +176,10 @@ main() {
     [[ "$systems" != *,* && $((all+count+patch+shared)) = 0 ]] || fail 'Use install --os SISTEMA.'
   fi
   need_apt gh jq
+  # O login pode esperar 15 minutos pela pessoa e não usa o inventário.
+  authenticate
   lock
   command -v jq >/dev/null || { need_brew; brew install jq; }
-  authenticate
   if [ "$action" = install ]; then
     os=$systems; resolve_provider; prepare
     if [ "$mode" = native ]; then metadata "${targets[0]}"; identity; "$provider"_install; fi
@@ -359,8 +360,7 @@ authenticate() {
     fi
     [ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || fail 'O token definido no ambiente não autenticou no GitHub. Confira GH_TOKEN ou GITHUB_TOKEN.'
     log 'Autorize o GitHub CLI no navegador'
-    # O navegador aberto pelo gh herdaria o descritor do flock e manteria o bloqueio.
-    gh auth login --hostname github.com --web --git-protocol https 9>&-
+    gh auth login --hostname github.com --web --git-protocol https
   fi
   account=$(gh api user --jq '.login')
   log "Conta ativa no GitHub: $account"

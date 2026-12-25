@@ -1836,8 +1836,12 @@ docker_check_linux() {
 
 docker_install() {
   if [ "$host" = macos ]; then start_orb; fi
+  if [ "$host" = linux ]; then
+    docker_find_socket
+    # Sem linger, a sessão SSH pode começar antes de o Docker rootless subir, e docker_check mandaria instalá-lo.
+    if [ "$docker_socket" != /var/run/docker.sock ] || [ ! -S "$docker_socket" ]; then check_linger; fi
+  fi
   docker_check
-  if [ "$host" = linux ] && [ "$docker_socket" != /var/run/docker.sock ]; then check_linger; fi
   engine image inspect "$docker_image" >/dev/null 2>&1 || engine pull "$docker_image"
 }
 

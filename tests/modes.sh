@@ -100,6 +100,11 @@ linux_host() (
   grep -q 'sem acesso para seu usuário' "$tmp/out"
   [ ! -e "$MOCK/calls" ]
   chmod 600 "$tmp/system.sock"
+  # Por SSH e sem linger, o Docker rootless pode ainda não ter subido. A causa é o linger, e não a instalação.
+  mv "$tmp/system.sock" "$tmp/off.sock"
+  SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' LINGER=no reject "$cli" install --mode container
+  grep -q '^Erro: Sem linger' "$tmp/out"
+  mv "$tmp/off.sock" "$tmp/system.sock"
   SSH_CONNECTION='192.0.2.1 50000 192.0.2.2 22' SOCKET=$tmp/system.sock LINGER=no "$cli" install --mode container > "$tmp/out" 2>&1
   if grep -q linger "$tmp/out"; then exit 1; fi
 

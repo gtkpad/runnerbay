@@ -18,7 +18,7 @@ Leia a [segurança](#segurança) e o que [ainda não foi validado](#validação)
 
 ## Prepare esta máquina
 
-1. [Instale a CLI](../README.md#instalação). Bastam Bash e `ssh`. O GitHub CLI não é usado aqui.
+1. [Instale a CLI](../README.md#instalação) em um Mac ou em qualquer Linux com Bash e `ssh`. O GitHub CLI não é usado aqui. O instalador não roda no Git Bash do Windows, e o uso pelo WSL não foi testado.
 2. Crie uma chave SSH, se ainda não tiver uma.
 
    ```bash
@@ -39,6 +39,8 @@ O `--host` aceita esse nome ou `usuario@maquina`. Para usar outra porta ou um en
 
 Use um usuário comum. A CLI recusa o root e não instala nada para ele.
 
+O preparo no Debian precisa de `sudo`. Se o sistema foi instalado com senha de root, [libere-o antes](linux.md#preparação-no-debian-13) para seu usuário.
+
 1. Ative o acesso por SSH. No Debian, execute `sudo apt install openssh-server` na própria máquina. No Mac, consulte a [seção abaixo](#se-a-outra-máquina-for-um-mac).
 2. Nesta máquina, autorize sua chave e faça a primeira conexão à mão. O `ssh-copy-id` pede a senha da outra máquina. Se ela não aceitar senha, inclua a linha de `~/.ssh/id_ed25519.pub` no `~/.ssh/authorized_keys` de lá.
 
@@ -49,12 +51,12 @@ Use um usuário comum. A CLI recusa o root e não instala nada para ele.
 
    O `ssh` pergunta se você confia na máquina e mostra a impressão digital dela. Compare com a saída de `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, executado direto na outra máquina.
 
-3. Na sessão aberta, siga a [preparação no Debian 13](linux.md#preparação-no-debian-13): os pacotes e, conforme o modo, o [Docker rootless com linger](linux.md#docker-rootless-para-o-modo-container) ou o [Incus](linux.md#incus-para-o-modo-vm). Não é preciso instalar a CLI nem clonar o projeto.
+3. Na sessão aberta, siga a [preparação no Debian 13](linux.md#preparação-no-debian-13): os pacotes e, conforme o modo, o [Docker rootless com linger](linux.md#docker-rootless-para-o-modo-container) ou o [Incus](linux.md#incus-para-o-modo-vm). Pare antes dos comandos `runnerbay` de cada seção, que são executados [desta máquina](#registre-o-primeiro-projeto). Não é preciso instalar a CLI nem clonar o projeto, e o `gh auth login` pode ficar para o registro.
 4. Confira o [nome da máquina](#nome-da-máquina) antes do primeiro registro.
 
 ### Nome da máquina
 
-Em host Linux, o nome da máquina entra no nome do runner e em uma das etiquetas, como `runnerbay-linux-container-x64-dev`. Ele vem de `uname -n`. Para usar outro, grave-o na outra máquina.
+Em host Linux, o nome da máquina entra no nome do runner e em uma das etiquetas, como `runnerbay-linux-container-x64-dev`. Ele vem da própria máquina, e não do nome usado no `--host`. Confira com `ssh dev uname -n`. Para usar outro, grave-o lá.
 
 ```bash
 ssh dev 'mkdir -p ~/.config/runnerbay && echo dev > ~/.config/runnerbay/machine'
@@ -81,20 +83,24 @@ runnerbay --host dev status
 
 O exemplo usa `container`. Consulte a [escolha do modo](linux.md#escolha-do-modo) para os outros. O primeiro comando [instala a CLI](#atualização-automática-da-cli) na outra máquina. Escreva `--host` sempre antes do comando. Só `skill` e `--version` não funcionam com ele.
 
+No modo `container`, o `doctor` deu certo se terminar com o sistema, como `Linux x86_64`, sem erro. Ele não confere linger, `gh`, `jq` nem login, que ficam para o `register`.
+
 Sem `dono/projeto`, o `register` usa o `origin` do clone aberto nesta máquina. Sem comando, `runnerbay --host dev` também registra esse projeto.
 
 ### Login do GitHub
 
-Cada máquina tem o próprio login, com uma conta que possa administrar os runners do projeto. Se a outra ainda não tiver um, o `register` mostra um código.
+Cada máquina tem o próprio login, com uma conta que possa administrar os runners do projeto. Se a outra ainda não tiver um, o `register` faz uma pergunta e mostra um código.
 
 ```text
+? Authenticate Git with your GitHub credentials? (Y/n)
 ! First copy your one-time code: ABCD-1234
 Press Enter to open github.com in your browser...
 ```
 
-1. Pressione Enter. Se a outra máquina não tiver navegador, aparece uma falha ao abri-lo. Isso é esperado.
-2. Abra `https://github.com/login/device` em qualquer navegador e digite o código. Ele vale 15 minutos.
-3. Volte ao terminal. O registro continua sozinho.
+1. Responda `n` à pergunta. O RunnerBay não usa o Git da outra máquina, e o login fica com menos permissões.
+2. Pressione Enter. Se a outra máquina não tiver navegador, aparece uma falha ao abri-lo. Isso é esperado.
+3. Abra `https://github.com/login/device` em qualquer navegador e digite o código. Ele vale 15 minutos.
+4. Volte ao terminal. O registro continua sozinho.
 
 Se o código vencer, repita o comando. Para entrar sem registrar, execute `ssh -t dev gh auth login`.
 
@@ -110,13 +116,13 @@ Funciona com uma máquina por vez e exige Mac ou Linux, Git e Python 3.8+ nesta 
 
 ## Divida a fila entre duas máquinas
 
-Registre o mesmo projeto nas duas, com o mesmo modo. Elas precisam ter a mesma arquitetura, que faz parte da etiqueta.
+Antes, [prepare a segunda máquina](#prepare-a-outra-máquina) da mesma forma, com outro nome no `~/.ssh/config`, aqui `servidor2`. Registre o mesmo projeto nas duas, com o mesmo modo. Elas precisam ter a mesma arquitetura, que faz parte da etiqueta.
 
 ```bash
 runnerbay --host dev,servidor2 register dono/projeto --os linux --mode container
 ```
 
-Em host Linux, cada runner novo recebe duas etiquetas. A geral divide a fila. A que termina com o nome da máquina fixa o job nela.
+Em host Linux, cada runner novo recebe duas etiquetas. A geral divide a fila. A que termina com o nome da máquina fixa o job nela. Copie-a da saída do `register`, depois de `Etiquetas:`. O exemplo supõe que o [nome da máquina](#nome-da-máquina) é `dev`.
 
 ```yaml
 jobs:
@@ -218,7 +224,7 @@ Se a máquina foi perdida ou invadida, faça já os passos 2 e 4, que não depen
 
 ## Validação
 
-Em 24/12/2026, com SSH real entre dois hosts Debian 13 x64, a CLI foi instalada e trocada na outra máquina e recusou o root, um nome de máquina inválido e um arquivo que não era a CLI. Um registro real em container recebeu as duas etiquetas, mas foi feito sem `--host`.
+Em 24/12/2026, com SSH real entre um servidor e uma VM, ambos Debian 13 x64, a CLI foi instalada e trocada na outra máquina e recusou o root e um arquivo que não era a CLI. Um registro real em container recebeu as duas etiquetas, mas foi feito sem `--host`.
 
 Ainda sem prova real:
 

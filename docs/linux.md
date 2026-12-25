@@ -36,6 +36,8 @@ Eles continuam funcionando com o nome sem `-MAQUINA` e só com a etiqueta geral.
 
 Instale as ferramentas, autentique o GitHub CLI e siga a [instalação da CLI](../README.md#instalação). O RunnerBay não instala pacotes no host Linux, exceto as dependências do modo `native`.
 
+Se o Debian foi instalado com senha de root, seu usuário ainda não pode usar o `sudo`. Nesse caso, entre com `su -`, execute `apt install sudo` e `adduser USUARIO sudo` e abra uma nova sessão.
+
 ```bash
 sudo apt update
 sudo apt install curl git gh jq python3

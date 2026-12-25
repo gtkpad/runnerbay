@@ -214,7 +214,8 @@ systemd_register() {
   local suffix=${runner_name#"$machine"}
   if [ -z "$saved" ]; then
     if [ -n "$remote" ]; then
-      if (systemd_identity) 2>/dev/null; then runner_unlisted; fi
+      # A URL do registro fica antiga quando o repositório muda de nome.
+      if [ "$(systemd_control identity 2>/dev/null | head -n 1)" = "$runner_name" ]; then runner_unlisted; fi
       runner_elsewhere
     fi
     [ "$power" = stopped ] || fail 'Instalação nativa conflitante.'

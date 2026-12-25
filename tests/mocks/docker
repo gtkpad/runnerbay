@@ -50,7 +50,7 @@ JSON
   exec)
     case "$*" in
       *'exec ./config.sh'*)
-        [[ "$*" = *--no-default-labels* ]]
+        [[ "$*" = *--no-default-labels* && "$*" = *'unset ACTIONS_RUNNER_PRINT_LOG_TO_STDOUT'* ]]
         read -r secret; [ "$secret" = fake-secret ]; rm "$MOCK/removed" ;;
       *'cat > clean.new'*) cat > "$MOCK/clean.sh"; bash -n "$MOCK/clean.sh" ;;
       *'jq -er'*)

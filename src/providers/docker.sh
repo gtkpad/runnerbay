@@ -165,6 +165,8 @@ docker_register() {
       umask 077
       read -r ACTIONS_RUNNER_INPUT_TOKEN
       export ACTIONS_RUNNER_INPUT_TOKEN
+      # A imagem manda o log interno para a tela, o que só interessa ao runner em execução.
+      unset ACTIONS_RUNNER_PRINT_LOG_TO_STDOUT
       exec ./config.sh --unattended --no-default-labels --url "$1" --name "$2" --labels "$3" --work _work' \
       _ "https://github.com/$repo" "$runner_name" "$label"
   fi

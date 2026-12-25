@@ -198,8 +198,15 @@ unset NAME LABEL
 export VM=gha-user-1 OWNER=owner-1
 mv "$tmp/.config/runnerbay" "$tmp/previous"
 "$cli" --compartilhar a/b
+jq '.repo="a/public" | .id="23" | .runner="8"' "$tmp/.config/runnerbay/linux-22.json" > "$tmp/linux-23.json"
+# A recusa vale mesmo com outro projeto depois na lista, o que o Bash 3.2 do macOS ignorava.
+cp "$tmp/linux-23.json" "$tmp/.config/runnerbay/"
+BUSY=true reject "$cli" stop linux
+grep -q 'a/b ocupado' "$tmp/out"
+[ "$(cat "$tmp/power")" = running ]
+rm "$tmp/.config/runnerbay/linux-23.json"
 "$cli" stop linux | grep 'afeta a/b'
-jq '.repo="a/public" | .id="23" | .runner="8"' "$tmp/.config/runnerbay/linux-22.json" > "$tmp/.config/runnerbay/linux-23.json"
+mv "$tmp/linux-23.json" "$tmp/.config/runnerbay/"
 reject "$cli" --compartilhar a/b
 grep -q 'privado ativo' "$tmp/out"
 reject "$cli" start linux a/b

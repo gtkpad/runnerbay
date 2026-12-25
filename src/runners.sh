@@ -216,7 +216,12 @@ operate() {
     if [ "$action" = logs ]; then consult; continue; fi
     [[ "$seen" != *",$machine,"* ]] || continue
     seen=$seen$machine,
-    ( operate_machine "$entry" )
+    # O Bash 3.2 do macOS não encerra a função quando um subshell falha.
+    set +e
+    ( set -e; operate_machine "$entry" )
+    result=$?
+    set -e
+    [ "$result" = 0 ] || return "$result"
   done
 }
 

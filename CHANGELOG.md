@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## v0.3.1
+
+- No Mac, uma tecla digitada enquanto a CLI rodava em um terminal podia causar `Propriedade inválida` em projetos no modo `vm` com OrbStack. O comando recusava sem alterar nada, e repetir sem digitar resolvia. Agora as teclas não interferem.
+- No modo `container`, `register` não mostra mais o log interno do runner, com mais de 200 linhas. `runnerbay logs` continua igual.
+- O controle entre um Mac e um servidor Debian 13 foi validado com máquinas reais. Consulte [o que foi provado e o que falta](https://github.com/gtkpad/runnerbay/blob/v0.3.1/docs/remote.md#validação).
+- **Se você usa `--host`**, atualize primeiro a máquina de onde controla as outras. A CLI das outras é atualizada no próximo comando. Uma CLI mais antiga recusa controlar uma mais nova.
+
 ## v0.3.0
 
 - `runnerbay --host NOME COMANDO` executa a CLI em outras máquinas por SSH, uma ou várias por vez. Cada uma tem o próprio inventário e login do GitHub. Qualquer comando com `--host`, inclusive `status`, pode instalar ou atualizar a CLI na outra máquina. Consulte o [guia de outras máquinas](https://github.com/gtkpad/runnerbay/blob/v0.3.0/docs/remote.md), com o preparo, a segurança e o que ainda não foi validado.

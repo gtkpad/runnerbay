@@ -255,6 +255,10 @@ git remote add origin https://conta:segredo@exemplo.com/a/b.git
 reject "$cli" --host dev --ajustar --mode container
 grep -q 'URL do github.com' "$tmp/out"
 connections 0
+# Em um locale como o pt_BR, o intervalo a-z aceita acentos.
+git remote set-url origin https://github.com/ação/b.git
+LC_ALL=pt_BR.UTF-8 reject "$cli" --host dev --mode container
+connections 0
 git remote set-url origin https://conta:segredo@github.com/a/b.git
 accept "$cli" --host dev --mode container <<<'entrada de outro comando'
 [ ! -s "$tmp/hosts/dev/stdin" ]

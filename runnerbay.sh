@@ -1059,6 +1059,7 @@ remote_all() {
   if [ "$action:$((all+count))" = register:0 ]; then
     repo=$(git remote get-url origin 2>/dev/null) || fail 'Informe dono/projeto ou execute no clone, com um origin do GitHub.'
     normalize_repo "$repo"
+    remote_match "$repo" '[A-Za-z0-9._/-]+' || fail 'O origin tem caractere inválido.'
     remote_args="$remote_args $repo"
   fi
   remote_ssh=(ssh -a -x -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o RemoteCommand=none -o ClearAllForwardings=yes)

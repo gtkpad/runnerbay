@@ -232,11 +232,13 @@ Em 23 e 24/12/2026, um servidor Debian 13 x64 executou jobs reais de repositóri
 
 | Modo | Ambiente | Confirmado com jobs reais |
 | --- | --- | --- |
-| `container` | Docker rootless | Limites de CPU, memória e processos, isolamento do host, Node.js, Python e `uv`, workspace limpo entre jobs e atualização de um container já existente |
+| `container` | Docker rootless | Limites de CPU, memória e processos, isolamento do host, Node.js, Python e `uv`, workspace limpo entre jobs, atualização de um container já existente e, em uma VM Debian 13 descartável, volta de um container que estava ligado durante o reinício |
 | Partida sob demanda | Docker rootless | Serviço permanente do `auto on`, início do job entre 23 e 47 segundos com o container parado, parada após 10 minutos ocioso e nova partida, inclusive após dois reinícios do servidor |
-| `vm` | Incus 6.0 com KVM | Docker, Compose, Buildx, `services:`, `container:`, Node.js, Python, atualização de uma VM já existente e volta após dois reinícios do servidor |
+| `vm` | Incus 6.0 com KVM | Docker, Compose, Buildx, `services:`, `container:`, Node.js, Python, atualização de uma VM já existente, volta após dois reinícios do servidor e recuperação do inventário perdido e do runner removido pelo GitHub |
 | `native` | systemd em uma VM Debian 13 descartável | `actions/checkout`, Node.js, `uv`, isolamento do host e volta após reiniciar a VM |
 
 Nos três modos, a parada foi recusada durante um job, um job na fila rodou após o `start` e o registro repetido manteve o mesmo runner. Com a VM parada, o job da fila começou em cerca de 1 minuto. A criação da VM levou cerca de 3 minutos.
 
-Um dos reinícios ocorreu sem desligamento ordenado. Não foram verificados um host ARM64 real nem a volta de um container que estava ligado durante o reinício.
+O mesmo projeto rodou em duas máquinas ao mesmo tempo. Consulte a [validação do `--host`](remote.md#validação).
+
+Um dos reinícios do servidor ocorreu sem desligamento ordenado. Um host ARM64 real não foi verificado.

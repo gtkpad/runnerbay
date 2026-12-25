@@ -224,12 +224,19 @@ Se a máquina foi perdida ou invadida, faça já os passos 2 e 4, que não depen
 
 ## Validação
 
-Em 24/12/2026, com SSH real entre um servidor e uma VM, ambos Debian 13 x64, a CLI foi instalada e trocada na outra máquina e recusou o root e um arquivo que não era a CLI. Um registro real em container recebeu as duas etiquetas, mas foi feito sem `--host`.
+Em 24/12/2026, um servidor controlou uma VM por SSH real, ambos Debian 13 x64. Os jobs eram de um repositório privado. Foram confirmados:
+
+- Instalação e troca automática da CLI, com recusa do root.
+- Login do GitHub pelo código, em um comando sem terminal.
+- Registro e jobs nos modos `container` e `native`. No `native`, a senha do `sudo` foi pedida no terminal desta máquina.
+- Dois jobs ao mesmo tempo, um em cada máquina, e jobs fixados pela segunda etiqueta.
+- Partida sob demanda nas duas máquinas, com os containers parados.
+- `--ajustar` em um clone local.
+- Ctrl-C e queda da rede durante uma instalação. A queda foi percebida em cerca de 75 segundos, e repetir o comando concluiu a operação.
 
 Ainda sem prova real:
 
-- Login, registro e jobs por `--host`.
-- Duas máquinas dividindo a fila e um job fixado pela segunda etiqueta.
-- Queda da conexão e Ctrl-C no meio de uma operação.
+- Login em um terminal, com a pergunta do `gh`.
+- Modo `vm` por `--host`. Ele foi validado com o comando executado no próprio host.
 - Um Mac como a outra máquina.
 - Um host Linux ARM64.

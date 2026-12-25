@@ -10,7 +10,7 @@
 - Uma falha passageira do GitHub não abre mais um novo login. O login salvo é mantido.
 - Em uma sessão SSH sem linger, a CLI recusa registrar no Docker rootless e ativar a partida sob demanda. Antes, informava sucesso, e o runner parava pouco depois do fim da sessão.
 - `runnerbay status` mostra todos os projetos quando um deles falha e sai com 1. Antes, parava no primeiro erro.
-- No Mac, `start`, `stop` e `restart` saem com 1 quando são recusados. Antes, com mais de um projeto na seleção, podiam sair com 0.
+- No Mac, `start`, `stop` e `restart` saem com 1 e param no primeiro projeto recusado, como no Linux. Antes, com mais de um projeto na seleção, seguiam para os outros e podiam sair com 0.
 - No modo `vm`, `register` recupera uma VM ligada cujo runner foi removido pelo GitHub. Antes, terminava sem mensagem.
 - Quando o runner já existe no GitHub, mas não neste host, a mensagem não manda mais remover o que pode ser de outra máquina. Com o inventário perdido, a CLI não sugere mais remover um container em uso. Um container que reinicia sem parar passa a mostrar o estado e o comando do log.
 - **Registros criados na v0.3.0 em host Linux não são operados pela v0.2.0**, que os recusa sem alterá-los. Quem voltar à v0.2.0 terá de registrar esses projetos do zero.

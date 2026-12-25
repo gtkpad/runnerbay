@@ -195,6 +195,8 @@ Nos outros modos, descarte a instalação local e registre de novo. O mesmo proc
 
 3. Execute `runnerbay register dono/projeto --os linux` com o mesmo `--mode`.
 
+Em host ARM64, troque `x64` por `arm64`. No Mac, o container se chama `runnerbay-linux-container-ID`, e os comandos começam por `docker --context orbstack`.
+
 ## Migração do Mac para o Linux
 
 Os dois runners podem coexistir. Mantenha o antigo até o novo concluir um job.

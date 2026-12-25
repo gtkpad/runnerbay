@@ -73,6 +73,9 @@ grep -q 'uma máquina por vez' "$tmp/out"
   cp "$cli" main
   reject bash -s -- --host dev status < "$cli"
   grep -q 'Instale com: bash install.sh' "$tmp/out"
+  # Aqui $0 e BASH_SOURCE são iguais, mas o conteúdo já foi lido, e a outra máquina receberia um arquivo vazio.
+  reject bash <(cat "$cli") --host dev status
+  grep -q 'Instale com: bash install.sh' "$tmp/out"
 )
 connections 0
 

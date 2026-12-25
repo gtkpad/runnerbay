@@ -133,6 +133,13 @@ accept terminal "$cli" --host nova status
 if grep -q BatchMode "$tmp/ssh"; then exit 1; fi
 installed "$cli" nova
 
+# Teclas digitadas durante o comando não podem chegar à saída da VM, que a CLI confere.
+echo running > "$tmp/power"
+accept "$cli" register a/b
+accept terminal "$cli" status
+grep -q 'serviço=active' "$tmp/out"
+rm -r "$tmp/power" "$tmp/.config" "$tmp/calls"
+
 # Versões: 0.9.0 é anterior a 0.10.0, e uma CLI mais nova nunca é trocada.
 release 0.9.0 0.9.0
 release 0.10.0 0.10.0

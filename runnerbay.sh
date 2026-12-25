@@ -1431,7 +1431,12 @@ orbstack_list() {
 orbstack_exec() {
   local name=$1 account=$2
   shift 2
-  orb -m "$name" -u "$account" "$@"
+  # No terminal, o orb mistura as teclas digitadas à saída que a CLI confere.
+  if [ -t 0 ]; then
+    orb -m "$name" -u "$account" "$@" </dev/null
+  else
+    orb -m "$name" -u "$account" "$@"
+  fi
 }
 orbstack_create() {
   orb create --isolated ubuntu:noble "$machine"

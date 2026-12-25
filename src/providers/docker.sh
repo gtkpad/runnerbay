@@ -79,7 +79,11 @@ docker_power() {
   listing=$(engine ps -a --no-trunc --filter "name=^/$machine$" --format '{{.ID}}')
   if [ -z "$listing" ]; then power=absent; return; fi
   if [ -z "$instance" ]; then
-    fail "O container $machine existe, mas não está no inventário. Se veio de um registro interrompido, remova-o e registre de novo:
+    instance=$listing
+    # O container só liga o runner depois que o inventário é salvo.
+    docker_service 2>/dev/null
+    [ "$service" != active ] || runner_unlisted
+    fail "O container $machine existe, mas não está no inventário. Se já recebia jobs, restaure $file. Se veio de um registro interrompido, remova-o e registre de novo:
   docker --host unix://$docker_socket rm -f $machine"
   fi
   [[ "$listing" =~ ^[0-9a-f]{64}$ && "$listing" = "$instance" ]] || fail 'Container desconhecido ou substituído.'

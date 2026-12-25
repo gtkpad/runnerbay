@@ -459,6 +459,10 @@ runner_elsewhere() {
   fail "O runner $runner_name já existe no GitHub ($online), mas não neste host. Se ele pertence a outra máquina, não o remova.$rename Se é resto deste host, remova-o em Settings → Actions → Runners e registre de novo."
 }
 
+runner_unlisted() {
+  fail "O runner de $repo está neste host, mas não no inventário. Restaure $file ou, para recomeçar, siga a seção \"Registro removido pelo GitHub\" de docs/linux.md."
+}
+
 reconcile() {
   [[ "$runner_id" =~ ^[0-9]+$ && ( -z "$saved" || "$saved" = "$runner_id" ) && ( -z "$remote" || "$remote" = "$runner_id" ) ]] || fail "Identidade divergente: $repo"
 }
@@ -1862,7 +1866,11 @@ docker_power() {
   listing=$(engine ps -a --no-trunc --filter "name=^/$machine$" --format '{{.ID}}')
   if [ -z "$listing" ]; then power=absent; return; fi
   if [ -z "$instance" ]; then
-    fail "O container $machine existe, mas não está no inventário. Se veio de um registro interrompido, remova-o e registre de novo:
+    instance=$listing
+    # O container só liga o runner depois que o inventário é salvo.
+    docker_service 2>/dev/null
+    [ "$service" != active ] || runner_unlisted
+    fail "O container $machine existe, mas não está no inventário. Se já recebia jobs, restaure $file. Se veio de um registro interrompido, remova-o e registre de novo:
   docker --host unix://$docker_socket rm -f $machine"
   fi
   [[ "$listing" =~ ^[0-9a-f]{64}$ && "$listing" = "$instance" ]] || fail 'Container desconhecido ou substituído.'
@@ -2385,7 +2393,10 @@ systemd_identity() {
 systemd_register() {
   local suffix=${runner_name#"$machine"}
   if [ -z "$saved" ]; then
-    [ -z "$remote" ] || runner_elsewhere
+    if [ -n "$remote" ]; then
+      if (systemd_identity) 2>/dev/null; then runner_unlisted; fi
+      runner_elsewhere
+    fi
     [ "$power" = stopped ] || fail 'Instalação nativa conflitante.'
     release_for linux "$host_arch" tar.gz
     { printf '%s\n' "$repo" "$version" "${sha#sha256:}${suffix/#-/ }"; token; } | systemd_control configure

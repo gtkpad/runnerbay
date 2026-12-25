@@ -56,7 +56,8 @@ JSON
       *'jq -er'*)
         [ ! -e "$MOCK/removed" ] && [[ "$*" = *"--arg n ${RUNNER:-$NAME} "* ]] || exit 1
         echo "${RID:-7}" ;;
-      *'.runnerbay-ready'*) ;;
+      # Como o Docker, recusa o exec em container parado.
+      *'.runnerbay-ready'*) [ "$(cat "$MOCK/state")" = running ] ;;
       *) exit 1 ;;
     esac ;;
   *) exit 1 ;;

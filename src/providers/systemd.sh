@@ -213,7 +213,10 @@ systemd_identity() {
 systemd_register() {
   local suffix=${runner_name#"$machine"}
   if [ -z "$saved" ]; then
-    [ -z "$remote" ] || runner_elsewhere
+    if [ -n "$remote" ]; then
+      if (systemd_identity) 2>/dev/null; then runner_unlisted; fi
+      runner_elsewhere
+    fi
     [ "$power" = stopped ] || fail 'Instalação nativa conflitante.'
     release_for linux "$host_arch" tar.gz
     { printf '%s\n' "$repo" "$version" "${sha#sha256:}${suffix/#-/ }"; token; } | systemd_control configure

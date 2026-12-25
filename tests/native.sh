@@ -264,7 +264,8 @@ grep -q 'Falha ao carregar' "$tmp/failed"
   [ "$(jq -r '[.machine,.runner,has("name")]|@tsv' "$entry")" = "$general-22"$'\t7\tfalse' ]
   # Sem o inventário, a orientação não cita o arquivo machine, que esse controle ignora.
   mv "$entry" "$tmp/entry"
-  LABEL=$general NAME=$general-22 refuse 'já existe no GitHub' main register a/b --os linux --mode native
+  LABEL=$general NAME=$general-22 refuse 'está neste host, mas não no inventário' main register a/b --os linux --mode native
+  LABEL=$general RUNNER=$general-22 NAME=ausente refuse 'já existe no GitHub' main register a/b --os linux --mode native
   if grep -q 'runnerbay/machine' "$tmp/out"; then exit 1; fi
   mv "$tmp/entry" "$entry"
   # Trocar só o controle não renomeia o registro existente.
@@ -288,7 +289,9 @@ grep -q 'Falha ao carregar' "$tmp/failed"
   LABEL=$LABEL,self-hosted refuse 'Etiquetas adicionais' main stop linux --mode native
   [ -e "$tmp/enabled" ]
   mv "$entry" "$tmp/entry"
-  refuse 'outra máquina, não o remova. .*Settings → Actions → Runners' main register a/b --os linux --mode native
+  refuse "está neste host, mas não no inventário. Restaure $entry ou" main register a/b --os linux --mode native
+  if grep -q 'Settings → Actions' "$tmp/out"; then exit 1; fi
+  RUNNER=$NAME NAME=ausente refuse 'outra máquina, não o remova. .*Settings → Actions → Runners' main register a/b --os linux --mode native
   mv "$tmp/entry" "$entry"
   (main status linux --mode native) | grep 'máquina=running serviço=active'
   (main logs linux --mode native)

@@ -11,7 +11,7 @@
 - Em uma sessão SSH sem linger, a CLI recusa registrar no Docker rootless e ativar a partida sob demanda. Antes, informava sucesso, e o runner parava pouco depois do fim da sessão.
 - `runnerbay status` mostra todos os projetos quando um deles falha e sai com 1. Antes, parava no primeiro erro.
 - No modo `vm`, `register` recupera uma VM ligada cujo runner foi removido pelo GitHub. Antes, terminava sem mensagem.
-- Quando o runner já existe no GitHub, mas não neste host, a mensagem não manda mais remover o que pode ser de outra máquina. Um container que reinicia sem parar passa a mostrar o estado e o comando do log.
+- Quando o runner já existe no GitHub, mas não neste host, a mensagem não manda mais remover o que pode ser de outra máquina. Com o inventário perdido, a CLI não sugere mais remover um container em uso. Um container que reinicia sem parar passa a mostrar o estado e o comando do log.
 - **Registros criados na v0.3.0 em host Linux não são operados pela v0.2.0**, que os recusa sem alterá-los. Quem voltar à v0.2.0 terá de registrar esses projetos do zero.
 - **Registros anteriores** mantêm nome, etiqueta e inventário, e dividem a fila normalmente. Só ganham a etiqueta da máquina se forem [registrados do zero](https://github.com/gtkpad/runnerbay/blob/v0.3.0/docs/linux.md#registros-anteriores-à-v030).
 - **Ao atualizar a CLI no próprio host**, repita `runnerbay auto on` se a partida sob demanda estiver ativa. A atualização por `--host` já reinicia o serviço.

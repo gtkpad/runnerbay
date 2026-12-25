@@ -176,7 +176,7 @@ Um runner parado com `runnerbay stop` continua parado, exceto com a [partida sob
 
 O GitHub remove um runner sem conexão por mais de 14 dias, e a CLI passa a informar `Registro órfão ou divergente`. No modo `vm`, repita `runnerbay register dono/projeto --os linux --mode vm`. A VM é mantida. Se ela for compartilhada, repita o `register` de cada projeto com `--compartilhar`.
 
-Nos outros modos, descarte a instalação local e registre de novo. O mesmo procedimento vale para um registro interrompido antes de salvar o inventário. Nesse caso, remova antes o runner em Settings → Actions → Runners, se ele aparecer lá e não for de outra máquina.
+Nos outros modos, descarte a instalação local e registre de novo. O mesmo procedimento vale para um registro interrompido antes de salvar o inventário ou para uma entrada que se perdeu. Nesses casos, remova antes o runner em Settings → Actions → Runners, se ele aparecer lá e não for de outra máquina.
 
 1. Tire a entrada do projeto de `~/.config/runnerbay`, se existir: `linux-container-ID.json` ou `linux-native-ID.json`.
 2. Remova o que o modo criou. Em `container`, os caches do projeto são perdidos.

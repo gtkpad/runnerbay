@@ -62,7 +62,8 @@ ARCHIVED=true reject "$cli" start linux --mode container
 entry=$tmp/.config/runnerbay/linux-container-22.json
 mv "$entry" "$tmp/saved-entry"
 reject "$cli" register a/b --mode container
-grep -q 'docker --host unix://.*/docker.sock rm -f runnerbay-linux-container-22' "$tmp/out"
+grep -Fq "está neste host, mas não no inventário. Restaure $entry ou" "$tmp/out"
+if grep -q 'rm -f' "$tmp/out"; then exit 1; fi
 mv "$tmp/saved-entry" "$entry"
 jq -e --arg image "$(cat "$tmp/image")" '.image==$image' "$entry" >/dev/null
 jq 'del(.image)' "$entry" > "$tmp/old-entry"
@@ -188,10 +189,18 @@ linux_host() (
   entry=$inventory/linux-container-22.json
   mv "$entry" "$tmp/entry"
   : > "$MOCK/calls"
+  # O comando para remover só aparece se o runner dele não estiver funcionando.
   for lost in "$RUNNER $LABEL" "$NAME $general"; do
+    echo running > "$MOCK/state"
     RUNNER=${lost% *} LABEL=${lost#* } reject "$cli" register a/b --mode container
-    grep -q "docker --host unix://$SOCKET rm -f $NAME" "$tmp/out"
+    grep -Fq "está neste host, mas não no inventário. Restaure $entry ou" "$tmp/out"
+    if grep -q 'rm -f' "$tmp/out"; then exit 1; fi
+    echo exited > "$MOCK/state"
+    RUNNER=${lost% *} LABEL=${lost#* } reject "$cli" register a/b --mode container
+    grep -Fq "Se já recebia jobs, restaure $entry." "$tmp/out"
+    grep -Fxq "  docker --host unix://$SOCKET rm -f $NAME" "$tmp/out"
   done
+  echo running > "$MOCK/state"
   if grep -Eq '^(create|start|stop|rm) |config.sh|registration-token' "$MOCK/calls"; then exit 1; fi
   # Um registro anterior à etiqueta por máquina continua igual, com o nome antigo.
   jq 'del(.name)' "$tmp/entry" > "$tmp/legacy"

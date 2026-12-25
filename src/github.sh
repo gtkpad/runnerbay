@@ -112,6 +112,10 @@ runner_elsewhere() {
   fail "O runner $runner_name já existe no GitHub ($online), mas não neste host. Se ele pertence a outra máquina, não o remova.$rename Se é resto deste host, remova-o em Settings → Actions → Runners e registre de novo."
 }
 
+runner_unlisted() {
+  fail "O runner de $repo está neste host, mas não no inventário. Restaure $file ou, para recomeçar, siga a seção \"Registro removido pelo GitHub\" de docs/linux.md."
+}
+
 reconcile() {
   [[ "$runner_id" =~ ^[0-9]+$ && ( -z "$saved" || "$saved" = "$runner_id" ) && ( -z "$remote" || "$remote" = "$runner_id" ) ]] || fail "Identidade divergente: $repo"
 }

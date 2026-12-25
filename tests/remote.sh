@@ -125,20 +125,13 @@ try:
 except OSError:
     pass
 status = os.waitpid(pid, 0)[1]
-sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 255)' "$@"
+sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 255)' "$@" || return # Aqui, o trap ERR escreveria na saída desviada por accept.
 }
 machine nova
 accept terminal "$cli" --host nova status
 [ "$(sed 's/ -- .*//; s/.*yes //' "$tmp/ssh" | tr '\n' ' ')" = '-t -T -t ' ]
 if grep -q BatchMode "$tmp/ssh"; then exit 1; fi
 installed "$cli" nova
-
-# Teclas digitadas durante o comando não podem chegar à saída da VM, que a CLI confere.
-echo running > "$tmp/power"
-accept "$cli" register a/b
-accept terminal "$cli" status
-grep -q 'serviço=active' "$tmp/out"
-rm -r "$tmp/power" "$tmp/.config" "$tmp/calls"
 
 # Versões: 0.9.0 é anterior a 0.10.0, e uma CLI mais nova nunca é trocada.
 release 0.9.0 0.9.0
@@ -308,4 +301,10 @@ connections 1
 grep -q '^Partida sob demanda ativa' "$tmp/out"
 
 [ ! -e "$HOME/.config" ] && [ ! -e "$HOME/calls" ] || exit 1
+
+# Teclas digitadas durante o comando não podem chegar à saída da VM, que a CLI confere.
+echo running > "$tmp/power"
+accept "$cli" register a/b
+accept terminal "$cli" status
+grep -q 'serviço=active' "$tmp/out"
 echo 'controle remoto OK'

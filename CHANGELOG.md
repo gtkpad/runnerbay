@@ -6,10 +6,11 @@
 - O mesmo projeto pode ficar em várias máquinas Linux. A etiqueta de sempre divide a fila entre elas. Uma segunda, com o nome da máquina, fixa um job em uma delas. Consulte as [etiquetas](https://github.com/gtkpad/runnerbay/blob/v0.3.0/docs/linux.md#etiquetas-e-nomes).
 - `register` aceita um `origin` com credencial na URL e usa só `dono/projeto`.
 - A partida sob demanda grava um aviso no log quando há job na fila e o container ligado está ocioso há 10 minutos. Consulte com `runnerbay auto status`.
-- O primeiro login do GitHub pela CLI passa a funcionar no Debian 13. Antes, ela usava uma opção que o `gh` desse sistema não conhece.
+- O primeiro login do GitHub pela CLI passa a funcionar no Debian 13. Antes, ela usava uma opção que o `gh` desse sistema não conhece. Enquanto o login espera, os outros comandos não ficam mais bloqueados.
 - Uma falha passageira do GitHub não abre mais um novo login. O login salvo é mantido.
 - Em uma sessão SSH sem linger, a CLI recusa registrar no Docker rootless e ativar a partida sob demanda. Antes, informava sucesso, e o runner parava pouco depois do fim da sessão.
 - `runnerbay status` mostra todos os projetos quando um deles falha e sai com 1. Antes, parava no primeiro erro.
+- No Mac, `start`, `stop` e `restart` saem com 1 quando são recusados. Antes, com mais de um projeto na seleção, podiam sair com 0.
 - No modo `vm`, `register` recupera uma VM ligada cujo runner foi removido pelo GitHub. Antes, terminava sem mensagem.
 - Quando o runner já existe no GitHub, mas não neste host, a mensagem não manda mais remover o que pode ser de outra máquina. Com o inventário perdido, a CLI não sugere mais remover um container em uso. Um container que reinicia sem parar passa a mostrar o estado e o comando do log.
 - **Registros criados na v0.3.0 em host Linux não são operados pela v0.2.0**, que os recusa sem alterá-los. Quem voltar à v0.2.0 terá de registrar esses projetos do zero.

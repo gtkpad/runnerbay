@@ -96,7 +96,11 @@ cp "$cli" "$tmp/runnerbay"
 PATH=$tmp:$PATH accept bash runnerbay --host dev status
 connections 1
 # O sistema desta máquina só importa quando a CLI age nela.
-HOST_OS=FreeBSD accept "$cli" --host dev status
+for value in status doctor; do
+  HOST_OS=FreeBSD accept "$cli" --host dev "$value"
+  connections 1
+done
+grep -qx 'Linux x86_64' "$tmp/out"
 for value in status '--host dev --ajustar'; do
   HOST_OS=FreeBSD reject "$cli" $value
   grep -q 'Execute no Mac ou no Linux' "$tmp/out"

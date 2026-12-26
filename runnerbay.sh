@@ -2800,5 +2800,5 @@ else:
     print("Nenhum job compatível para ajustar. Os arquivos foram preservados.")
 PY
 }
-readonly RUNNERBAY_VERSION=0.3.1
+readonly RUNNERBAY_VERSION=0.3.2
 main "$@"

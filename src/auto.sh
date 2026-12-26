@@ -75,6 +75,8 @@ auto_run() {
   flock -n 8 || fail 'A partida sob demanda já está em execução.'
   rm -f "$state"/*.idle "$state"/*.retry "$state"/*.cache
   trap 'exit 0' TERM INT
+  # Reduz a CPU de abrir gh e docker a cada ciclo. O gh 2.46 monta uma tabela de terminal sem o TCELL_MINIMIZE.
+  export GOGC=1000 TCELL_MINIMIZE=1
   while :; do
     for entry in "$root"/linux-container-*.json; do
       [ -f "$entry" ] || continue

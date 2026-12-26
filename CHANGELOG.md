@@ -3,7 +3,7 @@
 ## v0.3.2
 
 - A partida sob demanda passa a ligar o container também para a execução que esperava a vez em um grupo de [`concurrency`](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency). O GitHub pode mantê-la como `pending` com o job já na fila. Antes, com o container parado, ela ficava esperando até alguém ligá-lo.
-- Essa correção faz uma consulta a mais ao GitHub por ciclo. Para compensar, cada consulta do serviço gasta menos CPU. Em um servidor com três projetos, o gasto total ficou praticamente igual ao da v0.3.1. Os novos limites estão no [guia do host Linux](https://github.com/gtkpad/runnerbay/blob/v0.3.2/docs/linux.md#partida-sob-demanda).
+- Essa correção faz uma consulta a mais ao GitHub por ciclo em cada projeto com o container parado. Para compensar, cada consulta do serviço gasta menos CPU. Em um servidor com três projetos, o gasto total ficou praticamente igual ao da v0.3.1. Os novos limites estão no [guia do host Linux](https://github.com/gtkpad/runnerbay/blob/v0.3.2/docs/linux.md#partida-sob-demanda).
 - **Se você usa a partida sob demanda**, repita `runnerbay auto on` depois de atualizar a CLI no próprio host. A atualização por `--host` já reinicia o serviço.
 - **Se você usa `--host`**, atualize primeiro a máquina de onde controla as outras. Uma CLI mais antiga recusa controlar uma mais nova.
 

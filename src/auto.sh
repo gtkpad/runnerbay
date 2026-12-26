@@ -136,7 +136,8 @@ auto_check() {
 
 auto_queued() {
   local status run runs='' matching
-  for status in queued in_progress; do
+  # Com concurrency, a execução pode continuar pending com o job já na fila.
+  for status in queued in_progress pending; do
     auto_list "$status" "repos/$repo/actions/runs?status=$status" '.workflow_runs[].id'
     runs="$runs $ids"
   done

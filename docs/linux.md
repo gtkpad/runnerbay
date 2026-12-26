@@ -162,7 +162,7 @@ O serviço para o container após 10 minutos ocioso, **inclusive um container li
 
 Se uma consulta ou partida falhar, só aquele projeto espera 5 minutos. Um job atribuído na fração de segundo entre a última verificação e a parada pode falhar. Nesse caso, execute-o de novo.
 
-As consultas usam o [limite por hora](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) da sua conta no GitHub. Com o container parado e um run ativo no repositório, são até 720 por hora, mais 240 por run ativo adicional. Respostas sem mudança não contam. Um run à espera de aprovação de ambiente não é consultado.
+As consultas usam o [limite por hora](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) da sua conta no GitHub. Com o container parado e um run ativo no repositório, são até 960 por hora, mais 240 por run ativo ou em espera adicional. Respostas sem mudança não contam. Um run à espera de aprovação de ambiente não é consultado.
 
 ## Recuperação após reiniciar o host
 

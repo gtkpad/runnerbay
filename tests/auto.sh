@@ -101,7 +101,7 @@ stopped
 loop 2 15
 power exited
 [ ! -s "$tmp/out" ]
-[ "$(sort "$tmp/http" | uniq -c | tr -s ' \n' ' ')" = ' 2 200 2 304 ' ]
+[ "$(sort "$tmp/http" | uniq -c | tr -s ' \n' ' ')" = ' 3 200 3 304 ' ]
 
 for labels in '[$label,"self-hosted"]' '["ubuntu-latest"]' '[$label+"x"]' '[$label+"-outra"]' '[$label,$label+"-outra"]' '[]'; do
   queue "{queued:[{id:5}],\"5\":[{id:50,status:\"queued\",labels:$labels}]}"
@@ -119,6 +119,12 @@ loop 1 15
 power running
 grep -q '^linux-container-22: Job na fila, ligando. .*online' "$tmp/out"
 [ "$(wc -l < "$tmp/out" | tr -d ' ')" = 1 ]
+
+# Com concurrency, a execução que esperava a vez pode continuar pending com o job já na fila.
+stopped
+queue '{pending:[{id:5}],"5":[{id:50,status:"queued",labels:[$label]}]}'
+loop 1 15
+power running
 
 for labels in '[$label|ascii_upcase]' '[$own]' '[$own,$label]'; do
   stopped

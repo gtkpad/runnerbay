@@ -1838,7 +1838,6 @@ docker_check_linux() {
   sudo mkdir -p /etc/systemd/system/user@.service.d
   printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf"
   docker_cpus=4
-  # shortcut: mudar o host para menos de 4 CPUs, ou a partir disso, exige recriar o container.
   if [ "$cpus" -lt 4 ]; then docker_cpus=$cpus; fi
   docker_memory=8
 }
@@ -1896,7 +1895,7 @@ docker_power() {
 
 docker_verify() {
   power=$(engine container inspect "$instance" | jq -er --arg base "$docker_image" --arg image "$image_id" --arg name "/$machine" \
-    --arg repo "$owner_id/$repo_id" --argjson cpus "$docker_cpus" --argjson memory "$docker_memory" '
+    --arg repo "$owner_id/$repo_id" --argjson memory "$docker_memory" '
     .[0] | select(.Name==$name and
       (if $image=="legacy" then .Config.Image==$base else .Image==$image and .Config.Image==$image end)
       and .Config.User=="1001:1001"
@@ -1905,7 +1904,7 @@ docker_verify() {
       and (.HostConfig | .Privileged==false and .NetworkMode=="bridge"
         and .CapDrop==["ALL"] and (.CapAdd|length)==0 and (.Devices|length)==0
         and .SecurityOpt==["no-new-privileges"] and .PidMode=="" and .IpcMode=="private"
-        and .NanoCpus==$cpus*1000000000 and .Memory==$memory*1073741824 and .PidsLimit==512
+        and .NanoCpus>0 and .Memory==$memory*1073741824 and .PidsLimit==512
         and .RestartPolicy.Name=="unless-stopped"))
     | if .State.Status=="running" then "running" elif .State.Status=="exited" or .State.Status=="created"
       then "stopped" else error("estado inesperado") end') || docker_refuse

@@ -5,7 +5,7 @@ Para jobs simples de linha de comando. Os comandos são iguais nos dois hosts.
 | | Mac Apple Silicon | Host Linux x64 ou ARM64 |
 | --- | --- | --- |
 | Docker | OrbStack, já iniciado, na VM Linux compartilhada | [Docker do host](linux.md#docker-rootless-para-o-modo-container), de preferência rootless |
-| Limites | 2 CPUs, 4 GiB e 512 processos | Até 4 CPUs, 8 GiB e 512 processos |
+| Limites | 2 CPUs ([ajustável](#limite-de-cpus)), 4 GiB e 512 processos | Até 4 CPUs ([ajustável](#limite-de-cpus)), 8 GiB e 512 processos |
 | Etiqueta | `runnerbay-linux-container-arm64` | `runnerbay-linux-container-x64` ou `-arm64` |
 | Jobs reais | [Validados](#validação-em-apple-silicon) | [Validados em x64](linux.md#validação) |
 
@@ -30,6 +30,25 @@ O container aguarda a confirmação do registro antes de executar o listener. A 
 O limite de memória não inclui swap. Se o host tiver swap, o container pode usar uma quantidade adicional igual ao limite. O log do container tem rotação e guarda até 100 MB. Containers criados antes da v0.2.0 mantêm o log sem rotação até serem recriados.
 
 Não remova nem recrie o container para atualizar a CLI. Se o ID, digest ou configuração divergir, confira o inventário e o registro remoto. Em caso de falha antes de salvar o inventário, a CLI recusa adotar automaticamente um container de mesmo nome e mostra o comando para removê-lo.
+
+## Limite de CPUs
+
+Para mudar o limite de um projeto, use o nome do container mostrado por `runnerbay status`. O comando vale na hora, inclusive com job em andamento, e mantém o registro e os caches.
+
+```bash
+docker update --cpus 8 runnerbay-linux-container-x64-ID
+```
+
+O Docker recusa um valor acima do total de CPUs do host. No Mac, o total é o da VM do OrbStack. A CLI aceita qualquer limite e recusa um container sem limite. Um container recriado volta ao padrão.
+
+O limite maior só ajuda se o job abrir mais processos. Para que ele acompanhe o limite, leia o valor no próprio job:
+
+```bash
+read -r quota period < /sys/fs/cgroup/cpu.max
+export PYTEST_XDIST_AUTO_NUM_WORKERS=$((quota / period))
+```
+
+Os projetos dividem as CPUs do host. Um limite maior em um deles pode deixar os outros mais lentos.
 
 ## Validação em Apple Silicon
 

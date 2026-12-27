@@ -144,8 +144,10 @@ linux_host() (
   grep -q " _ https://github.com/a/b $RUNNER $LABEL\$" "$MOCK/calls"
   grep '^create ' "$MOCK/calls" | grep -q -- "--cpus $cpus --memory 8g --pids-limit 512 --log-driver local --restart unless-stopped "
   grep -qx "FROM ghcr.io/actions/actions-runner@sha256:$digest" "$MOCK/Dockerfile"
-  NANO=$((cpus*1000000000+1)) reject "$cli" stop linux --mode container
+  NANO=0 reject "$cli" stop linux --mode container
   grep -q 'configuração insegura' "$tmp/out"
+  # O limite de CPUs pode ser alterado com docker update.
+  NANO=8000000000 "$cli" status | grep "$NAME modo=container máquina=running serviço=active GitHub=online"
   MEMORY=4294967296 reject "$cli" stop linux --mode container
   PIDS=0 reject "$cli" stop linux --mode container
   PRIV=true reject "$cli" stop linux --mode container

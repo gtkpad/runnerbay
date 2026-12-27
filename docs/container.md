@@ -39,14 +39,19 @@ Para mudar o limite de um projeto, use o nome do container mostrado por `runnerb
 docker update --cpus 8 runnerbay-linux-container-x64-ID
 ```
 
-O Docker recusa um valor acima do total de CPUs do host. No Mac, o total é o da VM do OrbStack. A CLI aceita qualquer limite e recusa um container sem limite. Um container recriado volta ao padrão.
+No Mac, o container se chama `runnerbay-linux-container-ID`, e o comando começa por `docker --context orbstack`.
 
-O limite maior só ajuda se o job abrir mais processos. Para que ele acompanhe o limite, leia o valor no próprio job:
+O Docker recusa um valor acima do total de CPUs do host. No Mac, o total é o da VM do OrbStack. Um container recriado volta ao padrão. Memória e processos continuam fixos. A CLI recusa o container se eles mudarem ou se não houver limite de CPUs.
+
+Se o job fixa o número de processos, aumente-o também. Para que ele acompanhe o limite, leia o valor no mesmo passo (`run`) dos testes:
 
 ```bash
-read -r quota period < /sys/fs/cgroup/cpu.max
-export PYTEST_XDIST_AUTO_NUM_WORKERS=$((quota / period))
+if read -r quota period 2>/dev/null < /sys/fs/cgroup/cpu.max && [ "$quota" != max ]; then
+  export PYTEST_XDIST_AUTO_NUM_WORKERS=$((quota / period))
+fi
 ```
+
+Fora do container, como no `ubuntu-latest`, o trecho não muda nada.
 
 Os projetos dividem as CPUs do host. Um limite maior em um deles pode deixar os outros mais lentos.
 

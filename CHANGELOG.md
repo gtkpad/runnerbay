@@ -2,8 +2,8 @@
 
 ## v0.3.3
 
-- No modo `container`, a CLI aceita um limite de CPUs alterado com `docker update --cpus`. Antes, só aceitava o valor da criação e recusava o container com `configuração insegura`. Containers existentes e novos mantêm o limite padrão até você mudá-lo. Um container sem limite continua recusado. Consulte o [limite de CPUs](https://github.com/gtkpad/runnerbay/blob/v0.3.3/docs/container.md#limite-de-cpus).
-- **Se você alterar o limite**, não volte à v0.3.2 antes de restaurar o valor anterior com o mesmo comando. Ela recusaria o container.
+- No modo `container`, a CLI aceita um limite de CPUs alterado com `docker update --cpus`. Antes, exigia o padrão do host e recusava o container com `configuração insegura`, até quando a mudança era no número de CPUs do host. Nesse caso, não é mais preciso recriar o container. Containers existentes e novos mantêm o limite padrão até você mudá-lo. Um container sem limite continua recusado. Consulte o [limite de CPUs](https://github.com/gtkpad/runnerbay/blob/v0.3.3/docs/container.md#limite-de-cpus).
+- **Se você alterar o limite**, restaure o padrão com o mesmo comando antes de voltar a uma versão anterior, que recusaria o container.
 - **Se você usa a partida sob demanda**, repita `runnerbay auto on` depois de atualizar a CLI no próprio host. A atualização por `--host` já reinicia o serviço.
 - **Se você usa `--host`**, atualize primeiro a máquina de onde controla as outras. Uma CLI mais antiga recusa controlar uma mais nova.
 

@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## v0.3.3
+
+- No modo `container`, a CLI aceita um limite de CPUs alterado com `docker update --cpus`. Antes, só aceitava o valor da criação e recusava o container com `configuração insegura`. Containers existentes e novos mantêm o limite padrão até você mudá-lo. Um container sem limite continua recusado. Consulte o [limite de CPUs](https://github.com/gtkpad/runnerbay/blob/v0.3.3/docs/container.md#limite-de-cpus).
+- **Se você alterar o limite**, não volte à v0.3.2 antes de restaurar o valor anterior com o mesmo comando. Ela recusaria o container.
+- **Se você usa a partida sob demanda**, repita `runnerbay auto on` depois de atualizar a CLI no próprio host. A atualização por `--host` já reinicia o serviço.
+- **Se você usa `--host`**, atualize primeiro a máquina de onde controla as outras. Uma CLI mais antiga recusa controlar uma mais nova.
+
 ## v0.3.2
 
 - A partida sob demanda passa a ligar o container também para a execução que esperava a vez em um grupo de [`concurrency`](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency). O GitHub pode mantê-la como `pending` com o job já na fila. Antes, com o container parado, ela ficava esperando até alguém ligá-lo.

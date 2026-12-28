@@ -2,7 +2,7 @@
 
 Guia curto para usar o logo, as cores, a tipografia e o tom de voz. Os arquivos ficam em [`brand/`](../../brand).
 
-**Posicionamento.** Para quem tem um Mac e repositórios privados, o RunnerBay dá a cada projeto um runner próprio e só mexe no que consegue identificar.
+**Posicionamento.** Para quem tem um Mac ou um host Linux e repositórios privados, o RunnerBay dá a cada projeto um runner próprio e só mexe no que consegue identificar.
 
 **Personalidade.** Cuidadoso, franco, direto e caseiro, no sentido de rodar na sua própria máquina.
 

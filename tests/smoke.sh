@@ -286,7 +286,7 @@ done
     [ "${#runner_name}" -le 64 ]
   done <<'CASES'
 servidor|servidor
-138-219-252-3|138-219-252-3
+192-0-2-10|192-0-2-10
 Dev.Exemplo.COM|dev
 São Paulo|s-o-paulo
 _dev_|dev
